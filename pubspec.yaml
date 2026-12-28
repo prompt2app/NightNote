@@ -1,0 +1,43 @@
+name: diary100
+description: "100diary 百日记：只存在本机的加密日记和人情账本"
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  cryptography: ^2.9.0
+  file_picker: ^13.6.3
+  flutter:
+    sdk: flutter
+  flutter_secure_storage: ^11.2.0
+  local_auth: ^3.0.4
+  material_ui: ^1.1.0
+  path_provider: ^2.1.7
+  share_plus: ^13.3.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.14.4
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/fonts/OFL.txt
+  fonts:
+    - family: DiarySerif
+      fonts:
+        - asset: assets/fonts/DiarySerif-Regular.otf
+        - asset: assets/fonts/DiarySerif-Bold.otf
+          weight: 700
+
+flutter_launcher_icons:
+  android: true
+  ios: true
+  remove_alpha_ios: true
+  image_path: assets/icon/icon.png
+  adaptive_icon_background: assets/icon/icon.png
+  adaptive_icon_foreground: assets/icon/empty.png
