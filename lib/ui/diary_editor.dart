@@ -6,8 +6,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/models.dart';
 import '../core/photos.dart';
-import '../core/settings.dart';
 import 'common.dart';
+import 'font_sheet.dart';
 import 'photos.dart';
 import 'theme.dart';
 
@@ -215,7 +215,7 @@ class _DiaryEditorState extends State<DiaryEditor> with WidgetsBindingObserver {
                           context: context,
                           backgroundColor: Colors.white,
                           barrierColor: Colors.black12, // 调的时候要看得见正文的变化
-                          builder: (_) => _FontSheet(_settings));
+                          builder: (_) => FontSheet(_settings));
                     },
                     tooltip: '字体大小',
                     color: body2,
@@ -315,54 +315,6 @@ class _DiaryEditorState extends State<DiaryEditor> with WidgetsBindingObserver {
       ),
     );
   }
-}
-
-class _FontSheet extends StatelessWidget {
-  const _FontSheet(this.settings);
-  final Settings settings;
-  static const _names = ['小', '标准', '大', '特大', '超大'];
-
-  @override
-  Widget build(BuildContext context) => ListenableBuilder(
-        listenable: settings,
-        builder: (context, _) {
-          const sizes = Settings.fontSizes;
-          final i = sizes.indexOf(settings.fontSize);
-          Widget step(String tip, double size, int to) => IconButton(
-              onPressed: to < 0 || to >= sizes.length ? null : () => settings.setFontSize(sizes[to]),
-              icon: Text('A',
-                  semanticsLabel: tip,
-                  textScaler: TextScaler.noScaling,
-                  style: TextStyle(fontFamily: serif, fontSize: size, color: to < 0 || to >= sizes.length ? muted : ink)));
-          return SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(28, 24, 28, 14),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Row(children: [
-                  Expanded(child: Text('字体大小', style: serifTitle.copyWith(fontSize: 21))),
-                  Text(_names[i], style: const TextStyle(fontSize: 15, color: body2)),
-                ]),
-                const SizedBox(height: 10),
-                Row(children: [
-                  step('缩小', 17, i - 1),
-                  Expanded(
-                    child: Slider(
-                      value: i.toDouble(),
-                      max: sizes.length - 1.0,
-                      divisions: sizes.length - 1,
-                      semanticFormatterCallback: (v) => _names[v.round()],
-                      onChanged: (v) {
-                        if (v.round() != i) settings.setFontSize(sizes[v.round()]);
-                      },
-                    ),
-                  ),
-                  step('放大', 28, i + 1),
-                ]),
-              ]),
-            ),
-          );
-        },
-      );
 }
 
 class _Lines extends CustomPainter {

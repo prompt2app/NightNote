@@ -14,6 +14,7 @@ import '../core/settings.dart';
 import '../core/update.dart';
 import '../core/version.dart';
 import 'common.dart';
+import 'font_sheet.dart';
 import 'lock.dart';
 import 'theme.dart';
 import 'update_sheet.dart';
@@ -86,6 +87,8 @@ class SettingsPage extends StatelessWidget {
             Text('设置', style: serifTitle.copyWith(fontSize: 30)),
             const SizedBox(height: 8),
             row('主题', value(scheme.name), () => showSheet<void>(context, const _ThemeSheet())),
+            row('日记字体大小', value(s.fontName), () => showModalBottomSheet<void>(
+                context: context, backgroundColor: Colors.white, builder: (_) => FontSheet(s, sample: true))),
             const Padding(
                 padding: EdgeInsets.only(top: 26, bottom: 2),
                 child: Text('应用密码', style: TextStyle(fontSize: 13, color: muted))),

@@ -18,7 +18,7 @@ class _SearchPageState extends State<SearchPage> {
 
   @override
   Widget build(BuildContext context) {
-    final store = AppScope.of(context).store;
+    final app = AppScope.of(context), store = app.store;
     void go(Widget p) => Navigator.push(context, MaterialPageRoute(builder: (_) => p));
     return Scaffold(
       appBar: AppBar(
@@ -34,7 +34,7 @@ class _SearchPageState extends State<SearchPage> {
         ),
       ),
       body: ListenableBuilder(
-        listenable: store,
+        listenable: Listenable.merge([store, app.settings]),
         builder: (context, _) {
           if (_q.isEmpty) return const SizedBox();
           bool has(String s) => s.toLowerCase().contains(_q);

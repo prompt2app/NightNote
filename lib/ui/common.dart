@@ -28,6 +28,10 @@ DateTime today() {
   return DateTime(n.year, n.month, n.day);
 }
 
+/// 日记列表跟着日记字号变；太大放不下、太小看不清，所以有上下限。
+double listTitleSize(int font) => font.toDouble().clamp(12, 24);
+double listTextSize(int font) => (font * 14 / 18).clamp(11, 19);
+
 const serifTitle = TextStyle(fontFamily: serif, fontWeight: FontWeight.w700, color: ink);
 
 void toast(BuildContext c, String text) => ScaffoldMessenger.of(c)

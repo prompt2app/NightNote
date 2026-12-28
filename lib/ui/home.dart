@@ -84,7 +84,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       value: SystemUiOverlayStyle.light,
       child: Scaffold(
         body: ListenableBuilder(
-          listenable: app.store,
+          listenable: Listenable.merge([app.store, app.settings]),
           builder: (context, _) {
             final now = today();
             final scheme = Scheme.of(app.settings.theme);
@@ -229,6 +229,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 }
 
+/// 所在列表要监听设置，改字号后才会重画。
 class DiaryRow extends StatelessWidget {
   const DiaryRow(this.d, {super.key, required this.onTap, this.showDay = true, this.fullDate = false});
   final Diary d;
@@ -236,7 +237,9 @@ class DiaryRow extends StatelessWidget {
   final bool showDay, fullDate;
 
   @override
-  Widget build(BuildContext context) => InkWell(
+  Widget build(BuildContext context) {
+    final font = AppScope.of(context).settings.fontSize;
+    return InkWell(
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
@@ -245,14 +248,14 @@ class DiaryRow extends StatelessWidget {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(d.heading,
-                    maxLines: 1, overflow: TextOverflow.ellipsis, style: serifTitle.copyWith(fontSize: 18, height: 1.4)),
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: serifTitle.copyWith(fontSize: listTitleSize(font), height: 1.4)),
                 if (d.excerpt.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 4),
                     child: Text(d.excerpt,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 14, height: 1.7, color: body2)),
+                        style: TextStyle(fontSize: listTextSize(font), height: 1.7, color: body2)),
                   ),
               ]),
             ),
@@ -264,6 +267,7 @@ class DiaryRow extends StatelessWidget {
           ]),
         ),
       );
+  }
 }
 
 class DayMark extends StatelessWidget {

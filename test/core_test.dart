@@ -183,6 +183,7 @@ void main() {
 
   test('字体大小会记住，存坏了回到标准', () async {
     final v = MemVault();
+    expect(Settings.fontNames.length, Settings.fontSizes.length);
     await Settings(v).setFontSize(25);
     final s = Settings(v);
     await s.load();

@@ -25,7 +25,9 @@ class Settings extends ChangeNotifier {
   int lockAfter = lockOnExit;
 
   /// 日记正文的字号，标题按比例放大。
-  static const fontSizes = [15, 18, 21, 25, 30];
+  static const fontSizes = [11, 13, 15, 18, 21, 25, 30];
+  static const fontNames = ['最小', '更小', '小', '标准', '大', '特大', '超大'];
+  String get fontName => fontNames[fontSizes.indexOf(fontSize)];
   int fontSize = 18;
 
   /// 每天最多自动检查一次新版本。
