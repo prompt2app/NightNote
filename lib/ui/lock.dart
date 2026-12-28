@@ -7,10 +7,11 @@ import 'theme.dart';
 
 /// 数字密码页：解锁、设置新密码、验证旧密码共用。
 class PinPad extends StatefulWidget {
-  const PinPad({super.key, required this.scheme, required this.title, required this.hint, required this.onDone,
+  const PinPad({super.key, required this.scheme, required this.title, required this.hint, required this.length, required this.onDone,
     this.onBiometric, this.onClose});
   final Scheme scheme;
   final String title, hint;
+  final int length;
 
   /// 返回错误提示；返回 null 表示通过。
   final Future<String?> Function(String pin) onDone;
@@ -35,13 +36,13 @@ class _PinPadState extends State<PinPad> {
   }
 
   Future<void> _tap(String d) async {
-    if (_busy || _pin.length >= 6) return;
+    if (_busy || _pin.length >= widget.length) return;
     HapticFeedback.selectionClick();
     setState(() {
       _pin += d;
       _error = null;
     });
-    if (_pin.length < 6) return;
+    if (_pin.length < widget.length) return;
     _busy = true;
     String? err;
     try {
@@ -106,7 +107,7 @@ class _PinPadState extends State<PinPad> {
                       Semantics(
                         label: '已输入 ${_pin.length} 位',
                         child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                          for (var i = 0; i < 6; i++)
+                          for (var i = 0; i < widget.length; i++)
                             Container(
                               width: 12,
                               height: 12,
@@ -168,7 +169,8 @@ class _SetPinPageState extends State<SetPinPage> {
     return PinPad(
       scheme: Scheme.of(s.theme),
       title: _step == 0 ? '旧密码' : '新密码',
-      hint: const ['先输入现在的密码', '设置 6 位数字，忘了无法找回', '再输入一遍'][_step],
+      length: _step == 0 ? s.pinLength : Settings.newPinLength,
+      hint: const ['先输入现在的密码', '设置 4 位数字，忘了无法找回', '再输入一遍'][_step],
       onClose: () => Navigator.pop(context, false),
       onDone: (pin) async {
         if (_step == 0) {
@@ -201,6 +203,7 @@ class VerifyPinPage extends StatelessWidget {
       scheme: Scheme.of(s.theme),
       title: '关闭密码',
       hint: '输入现在的密码',
+      length: s.pinLength,
       onClose: () => Navigator.pop(context, false),
       onDone: (pin) async {
         final e = await verifyPin(s, pin);

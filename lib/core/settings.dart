@@ -20,7 +20,16 @@ class Settings extends ChangeNotifier {
   bool hasPin = false;
   bool biometric = false;
   int lockAfter = 0; // 秒
-  String? _pin;
+  String? _pin; // 盐:摘要:位数
+
+  static const newPinLength = 4;
+
+  /// 1.0.3 及以前是 6 位，没有记位数；升级后旧密码要照样能解锁。
+  int get pinLength {
+    final p = _pin?.split(':');
+    return p == null ? newPinLength : (p.length > 2 ? int.parse(p[2]) : 6);
+  }
+
   int _fails = 0;
   int _waitUntil = 0;
 
@@ -54,7 +63,7 @@ class Settings extends ChangeNotifier {
 
   Future<void> setPin(String pin) async {
     final salt = randomBytes(16);
-    final v = '${base64Encode(salt)}:${base64Encode(await hashPin(pin, salt))}';
+    final v = '${base64Encode(salt)}:${base64Encode(await hashPin(pin, salt))}:${pin.length}';
     await vault.write('pin', v);
     _pin = v;
     hasPin = true;

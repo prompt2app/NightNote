@@ -108,6 +108,18 @@ void main() {
     expect(await again.checkPin('123456'), true);
   });
 
+  test('新密码 4 位，旧版的 6 位密码升级后仍能解锁', () async {
+    final v = MemVault(), s = Settings(v);
+    await s.load();
+    await s.setPin('1234');
+    expect((s.pinLength, await s.checkPin('1234')), (4, true));
+    await s.setPin('123456');
+    v.m['pin'] = v.m['pin']!.split(':').take(2).join(':'); // 1.0.3 的存法
+    final old = Settings(v);
+    await old.load();
+    expect((old.pinLength, await old.checkPin('123456')), (6, true));
+  });
+
   test('金额', () {
     expect((parseCents('12.5'), parseCents('0'), parseCents('1.234'), parseCents('.5')), (1250, null, null, 50));
     expect((money(123456789), money(80000)), ('¥1,234,567.89', '¥800'));

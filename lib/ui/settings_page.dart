@@ -139,8 +139,8 @@ class SettingsPage extends StatelessWidget {
               alignment: Alignment.centerLeft,
               child: TextButton(
                   style: TextButton.styleFrom(padding: EdgeInsets.zero, foregroundColor: muted),
-                  onPressed: () => showLicensePage(context: context, applicationName: 'NightNote 夜记', applicationVersion: '1.0.3'),
-                  child: const Text('NightNote 夜记 1.0.3，开源许可', style: TextStyle(fontSize: 13))),
+                  onPressed: () => showLicensePage(context: context, applicationName: 'NightNote 夜记', applicationVersion: '1.0.4'),
+                  child: const Text('NightNote 夜记 1.0.4，开源许可', style: TextStyle(fontSize: 13))),
             ),
           ]),
         );

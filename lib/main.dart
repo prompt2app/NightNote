@@ -178,6 +178,7 @@ class _DiaryAppState extends State<DiaryApp> with WidgetsBindingObserver {
                 scheme: scheme,
                 title: '夜记',
                 hint: '输入密码，翻开日记',
+                length: _s.pinLength,
                 onBiometric: _s.biometric ? _biometric : null,
                 onDone: (pin) async {
                   final e = await verifyPin(_s, pin);
