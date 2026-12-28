@@ -1,11 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:material_ui/material_ui.dart';
 
 import '../core/models.dart';
+import '../core/photos.dart';
 import '../core/settings.dart';
 import 'common.dart';
+import 'photos.dart';
 import 'theme.dart';
 
 class DiaryEditor extends StatefulWidget {
@@ -28,8 +31,10 @@ class _DiaryEditorState extends State<DiaryEditor> with WidgetsBindingObserver {
   Timer? _timer;
   String _status = '';
   bool _deleted = false;
+  late List<String> _photos = widget.diary?.photos ?? const [];
+  Future<void>? _adding;
 
-  String _snapshot() => '${dayKey(_date)}\u0000${_title.text}\u0000${_body.text}';
+  String _snapshot() => '${dayKey(_date)}\u0000${_title.text}\u0000${_body.text}\u0000${_photos.join(',')}';
 
   @override
   void initState() {
@@ -60,7 +65,7 @@ class _DiaryEditorState extends State<DiaryEditor> with WidgetsBindingObserver {
     if (_deleted || snap == _saved) return true;
     final d = Diary(
         id: _id, date: _date, createdAt: _created, updatedAt: DateTime.now().millisecondsSinceEpoch,
-        title: _title.text, body: _body.text);
+        title: _title.text, body: _body.text, photos: _photos);
     try {
       if (d.isEmpty) {
         // 新建后什么都没写就不留空日记；已有的日记被清空时保留原文，删除要走删除按钮。
@@ -77,7 +82,63 @@ class _DiaryEditorState extends State<DiaryEditor> with WidgetsBindingObserver {
     }
   }
 
+  void _addPhotos({required bool camera}) {
+    if (_adding != null) return;
+    final room = Diary.maxPhotos - _photos.length;
+    if (room <= 0) return toast(context, '一篇最多放 ${Diary.maxPhotos} 张图片');
+    _adding = _pickAndAdd(camera, room).whenComplete(() => _adding = null);
+  }
+
+  Future<void> _pickAndAdd(bool camera, int room) async {
+    FocusScope.of(context).unfocus();
+    final app = AppScope.of(context);
+    final files = <XFile>[];
+    var failed = 0;
+    try {
+      files.addAll(await app.external(() => PhotoPicker.pick(camera: camera, limit: room)));
+      if (files.isEmpty) return;
+      if (mounted) setState(() => _status = '正在加入图片…');
+      for (final f in files.take(room)) {
+        try {
+          final id = await _store.addPhoto(await PhotoPicker.shrink(f));
+          _photos = [..._photos, id];
+          if (mounted) setState(() {});
+        } catch (_) {
+          failed++;
+        }
+      }
+    } catch (_) {
+      if (mounted) toast(context, camera ? '相机打不开，请检查相机权限' : '相册打不开，请再试一次');
+      return;
+    } finally {
+      for (final f in files) {
+        await PhotoPicker.discard(f);
+      }
+    }
+    if (mounted) setState(() => _status = '');
+    await _save();
+    if (!mounted) return;
+    if (failed > 0) {
+      toast(context, '有 $failed 张图片没加上，可能是格式不支持或手机空间不够');
+    } else if (files.length > room) {
+      toast(context, '一篇最多放 ${Diary.maxPhotos} 张图片，多选的没有加入');
+    }
+  }
+
+  Future<void> _view(int i) async {
+    FocusScope.of(context).unfocus();
+    final id = await Navigator.push<String>(context, MaterialPageRoute(builder: (_) => PhotoViewer(_photos, i)));
+    if (id == null || !mounted) return;
+    // 已有的日记只剩这一张图时，删图就是删日记。
+    final last = widget.diary != null && _photos.length == 1 && _title.text.trim().isEmpty && _body.text.trim().isEmpty;
+    if (!await confirm(context, '删除这张图片？', last ? '这篇日记没有别的内容，会一起删除，无法恢复。' : '删除后无法恢复。', '删除')) return;
+    if (last) return _deleteNow();
+    setState(() => _photos = _photos.where((p) => p != id).toList());
+    await _save();
+  }
+
   Future<void> _close() async {
+    await _adding;
     if (await _save()) {
       if (mounted) Navigator.pop(context);
     } else if (mounted && await confirm(context, '还没保存', '手机空间可能不够。现在离开，刚才写的内容会丢失。', '仍然离开')) {
@@ -87,6 +148,11 @@ class _DiaryEditorState extends State<DiaryEditor> with WidgetsBindingObserver {
 
   Future<void> _delete() async {
     if (!await confirm(context, '删除这篇日记？', '删除后无法恢复。', '删除')) return;
+    await _deleteNow();
+  }
+
+  Future<void> _deleteNow() async {
+    await _adding;
     _deleted = true;
     _timer?.cancel();
     try {
@@ -188,7 +254,7 @@ class _DiaryEditorState extends State<DiaryEditor> with WidgetsBindingObserver {
                       CustomPaint(
                         painter: _Lines(line),
                         child: ConstrainedBox(
-                          constraints: BoxConstraints(minHeight: ((box.maxHeight - 150) / line).floor().clamp(4, 100) * line, minWidth: double.infinity),
+                          constraints: BoxConstraints(minHeight: (_photos.isEmpty ? ((box.maxHeight - 130) / line).floor().clamp(4, 100) : 4) * line, minWidth: double.infinity),
                           child: MediaQuery.withNoTextScaling(
                             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                               TextField(
@@ -217,14 +283,31 @@ class _DiaryEditorState extends State<DiaryEditor> with WidgetsBindingObserver {
                           ),
                         ),
                       ),
-                      const SizedBox(height: 12),
-                      Align(
-                          alignment: Alignment.centerRight,
-                          child: Text('$count 字', style: const TextStyle(fontSize: 13, color: muted))),
+                      if (_photos.isNotEmpty)
+                        Padding(padding: const EdgeInsets.only(top: 20), child: PhotoGrid(_photos, onTap: _view)),
                     ]),
                   ),
                 ),
               ),
+            ),
+            Container(
+              height: 50,
+              padding: const EdgeInsets.only(left: 18, right: 30),
+              decoration: const BoxDecoration(border: Border(top: BorderSide(color: hairline))),
+              child: Row(children: [
+                IconButton(
+                    onPressed: () => _addPhotos(camera: false),
+                    tooltip: '从相册选图片',
+                    color: body2,
+                    icon: const Icon(Icons.image_outlined, size: 23)),
+                IconButton(
+                    onPressed: () => _addPhotos(camera: true),
+                    tooltip: '拍照',
+                    color: body2,
+                    icon: const Icon(Icons.photo_camera_outlined, size: 23)),
+                const Spacer(),
+                Text('$count 字', style: const TextStyle(fontSize: 13, color: muted)),
+              ]),
             ),
           ]),
         ),

@@ -8,6 +8,7 @@ import 'package:local_auth/local_auth.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'core/photos.dart';
 import 'core/settings.dart';
 import 'core/store.dart';
 import 'core/update.dart';
@@ -37,7 +38,9 @@ Future<void> main() async {
   });
   final vault = DeviceVault();
   final dir = Directory('${(await getApplicationSupportDirectory()).path}/records');
-  runApp(DiaryApp(store: Store(dir, vault), settings: Settings(vault), updater: Updater(vault, await getTemporaryDirectory())));
+  final cache = await getTemporaryDirectory();
+  await PhotoPicker.cleanUp(cache);
+  runApp(DiaryApp(store: Store(dir, vault), settings: Settings(vault), updater: Updater(vault, cache)));
 }
 
 class DiaryApp extends StatefulWidget {

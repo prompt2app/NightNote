@@ -36,6 +36,11 @@ android {
         versionName = flutter.versionName
     }
 
+    // 打包附带的 lint 会在 image_picker 的注释上崩溃（工具自身的问题），不影响编译。
+    lint {
+        checkReleaseBuilds = false
+    }
+
     signingConfigs {
         if (releaseKeyProps.getProperty("storeFile") != null) {
             create("release") {

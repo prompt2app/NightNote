@@ -58,6 +58,7 @@ class Store extends ChangeNotifier {
         unreadable++;
       }
     }
+    await _dropOrphans();
     notifyListeners();
   }
 
@@ -107,29 +108,81 @@ class Store extends ChangeNotifier {
         notifyListeners();
       });
 
+  Directory get _photoDir => Directory('${dir.path}/photos');
+  File _photoFile(String id) => File('${_photoDir.path}/$id.img');
+  static List<String> _photosOf(Record? r) => r is Diary ? r.photos : const [];
+  Set<String> get photoIds => {for (final r in _records.values) ..._photosOf(r)};
+
+  /// 图片单独加密成一个文件，返回编号。之后要把编号存进日记，否则下次启动会被清掉。
+  Future<String> addPhoto(Uint8List image) async {
+    final id = newId(), key = _key;
+    await _photoDir.create(recursive: true);
+    final bytes = await _sealAway(image, key);
+    final tmp = File('${_photoDir.path}/$id.tmp');
+    await tmp.writeAsBytes(bytes, flush: true);
+    await tmp.rename(_photoFile(id).path);
+    return id;
+  }
+
+  Future<Uint8List> photo(String id) => _openAway(_photoFile(id).path, _key);
+
+  static Future<Uint8List> _sealAway(Uint8List b, Uint8List key) => Isolate.run(() => seal(b, key));
+  static Future<Uint8List> _openAway(String path, Uint8List key) =>
+      Isolate.run(() async => Uint8List.fromList(await open(await File(path).readAsBytes(), key)));
+
+  Future<void> _dropPhotos(Iterable<String> ids) async {
+    for (final id in ids) {
+      try {
+        await _photoFile(id).delete();
+      } catch (_) {
+        // 没删掉的，下次启动时再清。
+      }
+    }
+  }
+
+  /// 清掉没有日记在用的图片。有读不出来的日记时不清，那些图片可能是它们的。
+  Future<void> _dropOrphans() async {
+    if (unreadable > 0 || !await _photoDir.exists()) return;
+    final used = photoIds;
+    await for (final f in _photoDir.list()) {
+      final name = f.uri.pathSegments.last;
+      if (name.endsWith('.img') && used.contains(name.substring(0, name.length - 4))) continue;
+      try {
+        await f.delete();
+      } catch (_) {}
+    }
+  }
+
   Future<void> _write(Record r) async {
     final bytes = await seal(utf8.encode(jsonEncode(r.toJson())), _key);
     final tmp = File('${dir.path}/${r.id}.tmp');
     await tmp.writeAsBytes(bytes, flush: true);
     await tmp.rename('${dir.path}/${r.id}.rec');
+    final keep = _photosOf(r).toSet(), old = _photosOf(_records[r.id]);
     _records[r.id] = r;
+    await _dropPhotos(old.where((p) => !keep.contains(p)));
   }
 
   Future<void> remove(String id) => _run(() async {
         final f = File('${dir.path}/$id.rec');
         if (await f.exists()) await f.delete();
-        _records.remove(id);
+        await _dropPhotos(_photosOf(_records.remove(id)));
         notifyListeners();
       });
 
-  Future<Uint8List> exportBackup(String password) async {
+  /// 写到 [out]，返回读不出来、没能导出的图片数。
+  Future<int> exportBackup(File out, String password) async {
     await _queue;
-    return Backup.encode(_records.values.map((r) => r.toJson()).toList(), password);
+    final records = _records.values.map((r) => r.toJson()).toList();
+    final photos = {for (final id in photoIds) id: _photoFile(id).path};
+    if (photos.isNotEmpty) return Backup.writeFile(out, records, photos, _key, password);
+    await out.writeAsBytes(await Backup.encode(records, password), flush: true);
+    return 0;
   }
 
   /// 合并导入：没有的加进来；同一条两边都有时留较新的。
-  Future<ImportResult> importBackup(Uint8List file, String password) async {
-    final list = await Backup.decode(file, password);
+  Future<ImportResult> importBackup(File file, String password) async {
+    final list = await Backup.readFile(file, password, _photoDir, _key);
     final res = ImportResult();
     await _run(() async {
       try {
@@ -149,6 +202,7 @@ class Store extends ChangeNotifier {
           await _write(r);
           old == null ? res.added++ : res.updated++;
         }
+        await _dropOrphans();
       } finally {
         notifyListeners();
       }

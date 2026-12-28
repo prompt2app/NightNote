@@ -38,18 +38,21 @@ sealed class Record {
   Map<String, dynamic> toJson();
 
   static final _idPattern = RegExp(r'^[0-9a-f]{32}$');
+  static bool validId(String s) => _idPattern.hasMatch(s);
 
   /// 备份文件是外来数据：编号会用作文件名，所以格式不对就拒绝。
   static Record fromJson(Map<String, dynamic> j) {
     final id = j['id'] as String;
-    if (!_idPattern.hasMatch(id)) throw const FormatException('bad id');
+    if (!validId(id)) throw const FormatException('bad id');
     final date = parseDay(j['date'] as String);
     final created = j['createdAt'] as int, updated = j['updatedAt'] as int;
     switch (j['kind']) {
       case 'diary':
+        final photos = List<String>.from(j['photos'] as List? ?? const []);
+        if (!photos.every(validId)) throw const FormatException('bad photo id');
         return Diary(
             id: id, date: date, createdAt: created, updatedAt: updated,
-            title: j['title'] as String, body: j['body'] as String);
+            title: j['title'] as String, body: j['body'] as String, photos: photos);
       case 'ledger':
         return Ledger(
             id: id, date: date, createdAt: created, updatedAt: updated,
@@ -66,16 +69,22 @@ sealed class Record {
 
 class Diary extends Record {
   Diary({required super.id, required super.date, required super.createdAt, required super.updatedAt,
-    required this.title, required this.body});
+    required this.title, required this.body, this.photos = const []});
+
+  static const maxPhotos = 9;
 
   final String title;
   final String body;
 
-  bool get isEmpty => title.trim().isEmpty && body.trim().isEmpty;
+  /// 图片编号，图片本身单独加密存放，见 store.dart。
+  final List<String> photos;
 
-  /// 没写标题时用正文第一行。
+  bool get isEmpty => title.trim().isEmpty && body.trim().isEmpty && photos.isEmpty;
+
+  /// 没写标题时用正文第一行，只有图片时写张数。
   String get heading {
     if (title.trim().isNotEmpty) return title.trim();
+    if (body.trim().isEmpty && photos.isNotEmpty) return '${photos.length} 张图片';
     return body.trim().split('\n').first;
   }
 
@@ -87,7 +96,7 @@ class Diary extends Record {
   @override
   Map<String, dynamic> toJson() => {
         'kind': 'diary', 'id': id, 'date': dayKey(date), 'createdAt': createdAt, 'updatedAt': updatedAt,
-        'title': title, 'body': body,
+        'title': title, 'body': body, if (photos.isNotEmpty) 'photos': photos,
       };
 }
 

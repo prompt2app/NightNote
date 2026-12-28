@@ -45,7 +45,7 @@ class BackupException implements Exception {
   final BackupError error;
 }
 
-/// 备份文件：
+/// 备份文件（版本 1，没有图片时用，旧版 App 也能导入）：
 /// "100DIARY" | 版本(1) | 内存KiB(4) | 轮数(4) | 盐(16) | AES-256-GCM 密文 | SHA-256(以上全部)
 /// 前 33 字节参与认证；末尾摘要用来区分「文件损坏」和「密码不对」。
 class Backup {
@@ -68,35 +68,151 @@ class Backup {
         return Uint8List.fromList([...out, ...(await Sha256().hash(out)).bytes]);
       });
 
-  static Future<List<dynamic>> decode(Uint8List file, String password) => Isolate.run(() async {
-        if (file.length < 9 || !sameBytes(file.sublist(0, 8), _magic)) {
-          throw BackupException(BackupError.notBackup);
+  /// 带图片的备份（版本 2），边读边写，不把所有图片一起放进内存：
+  /// 头部 33 字节同上 | 若干块：长度(4) + 密文 | SHA-256(以上全部)
+  /// 第一块是记录，之后每块一张图（编号 16 字节 + 图片），最后一块为空，表示完整结束。
+  /// 每块的认证数据是头部加序号，不能调换顺序。返回读不出来、没能放进去的图片数。
+  static Future<int> writeFile(File out, List<Map<String, dynamic>> records, Map<String, String> photos,
+          List<int> photoKey, String password) =>
+      Isolate.run(() async {
+        final h = Uint8List.fromList(
+            [..._magic, 2, ..._u32(_memory), ..._u32(_rounds), ...randomBytes(16)]);
+        final key = await _derive(password, h.sublist(17), _memory, _rounds);
+        final f = await out.open(mode: FileMode.write);
+        final hash = Sha256().newHashSink();
+        var index = 0, skipped = 0;
+        Future<void> put(List<int> b) async {
+          hash.add(b);
+          await f.writeFrom(b);
         }
-        if (file[8] != 1) throw BackupException(BackupError.newerVersion);
-        if (file.length < _head + 28 + 32) throw BackupException(BackupError.damaged);
-        final out = Uint8List.fromList(file.sublist(0, file.length - 32));
-        if (!sameBytes((await Sha256().hash(out)).bytes, file.sublist(file.length - 32))) {
-          throw BackupException(BackupError.damaged);
+
+        Future<void> chunk(List<int> plain) async {
+          final c = await seal(plain, key, aad: [...h, ..._u32(index++)]);
+          await put(_u32(c.length));
+          await put(c);
         }
-        final h = out.sublist(0, _head);
-        final v = ByteData.sublistView(h);
-        final memory = v.getUint32(9), rounds = v.getUint32(13);
-        // 参数来自文件，限制上限，避免恶意文件耗尽内存。
-        if (memory < 8 || memory > 262144 || rounds < 1 || rounds > 10) {
-          throw BackupException(BackupError.damaged);
-        }
-        final List<int> plain;
+
         try {
-          plain = await open(out.sublist(_head), await _derive(password, h.sublist(17), memory, rounds), aad: h);
-        } on SecretBoxAuthenticationError {
-          throw BackupException(BackupError.wrongPassword);
+          await put(h);
+          await chunk(gzip.encode(utf8.encode(jsonEncode({'app': '100diary', 'records': records}))));
+          for (final p in photos.entries) {
+            final List<int> image;
+            try {
+              image = await open(await File(p.value).readAsBytes(), photoKey);
+            } catch (_) {
+              skipped++;
+              continue;
+            }
+            await chunk((BytesBuilder(copy: false)..add(_unhex(p.key))..add(image)).takeBytes());
+          }
+          await chunk(const []);
+          hash.close();
+          await f.writeFrom((await hash.hash()).bytes);
+          await f.flush();
+        } finally {
+          await f.close();
         }
+        return skipped;
+      });
+
+  /// 读两种版本的备份。图片用本机钥匙重新加密，写进 [photoDir]；已经有的不覆盖。
+  static Future<List<dynamic>> readFile(File file, String password, Directory photoDir, List<int> photoKey) =>
+      Isolate.run(() async {
+        final f = await file.open();
         try {
-          return (jsonDecode(utf8.decode(gzip.decode(plain))) as Map)['records'] as List;
-        } catch (_) {
-          throw BackupException(BackupError.damaged);
+          final size = await f.length();
+          final start = await f.read(9);
+          if (start.length < 9 || !sameBytes(start.sublist(0, 8), _magic)) {
+            throw BackupException(BackupError.notBackup);
+          }
+          if (start[8] == 1) return await _decode(await file.readAsBytes(), password);
+          if (start[8] != 2) throw BackupException(BackupError.newerVersion);
+          final end = size - 32;
+          if (end < _head + 32) throw BackupException(BackupError.damaged);
+
+          await f.setPosition(0);
+          final hash = Sha256().newHashSink();
+          for (var left = end; left > 0;) {
+            final b = await f.read(left < 1 << 20 ? left : 1 << 20);
+            if (b.isEmpty) throw BackupException(BackupError.damaged);
+            hash.add(b);
+            left -= b.length;
+          }
+          hash.close();
+          if (!sameBytes((await hash.hash()).bytes, await f.read(32))) throw BackupException(BackupError.damaged);
+
+          await f.setPosition(0);
+          final h = await f.read(_head);
+          final key = await _keyOf(h, password);
+          var at = _head, index = 0;
+          Future<List<int>> chunk() async {
+            if (at + 4 > end) throw BackupException(BackupError.damaged);
+            final n = ByteData.sublistView(await f.read(4)).getUint32(0);
+            at += 4 + n;
+            if (n < 28 || at > end) throw BackupException(BackupError.damaged);
+            final data = await f.read(n);
+            try {
+              return await open(data, key, aad: [...h, ..._u32(index)]);
+            } on SecretBoxAuthenticationError {
+              throw BackupException(index == 0 ? BackupError.wrongPassword : BackupError.damaged);
+            } finally {
+              index++;
+            }
+          }
+
+          final records = _records(await chunk());
+          while (true) {
+            final c = await chunk();
+            if (c.isEmpty) return records;
+            if (c.length <= 16) throw BackupException(BackupError.damaged);
+            final path = '${photoDir.path}/${_hex(c.sublist(0, 16))}';
+            if (await File('$path.img').exists()) continue;
+            await photoDir.create(recursive: true);
+            final tmp = File('$path.tmp');
+            await tmp.writeAsBytes(await seal(c.sublist(16), photoKey), flush: true);
+            await tmp.rename('$path.img');
+          }
+        } finally {
+          await f.close();
         }
       });
+
+  static Future<List<dynamic>> _decode(Uint8List file, String password) async {
+    if (file.length < _head + 28 + 32) throw BackupException(BackupError.damaged);
+    final out = Uint8List.fromList(file.sublist(0, file.length - 32));
+    if (!sameBytes((await Sha256().hash(out)).bytes, file.sublist(file.length - 32))) {
+      throw BackupException(BackupError.damaged);
+    }
+    final h = out.sublist(0, _head);
+    final key = await _keyOf(h, password);
+    try {
+      return _records(await open(out.sublist(_head), key, aad: h));
+    } on SecretBoxAuthenticationError {
+      throw BackupException(BackupError.wrongPassword);
+    }
+  }
+
+  static List<dynamic> _records(List<int> plain) {
+    try {
+      return (jsonDecode(utf8.decode(gzip.decode(plain))) as Map)['records'] as List;
+    } catch (_) {
+      throw BackupException(BackupError.damaged);
+    }
+  }
+
+  static Future<List<int>> _keyOf(Uint8List h, String password) {
+    final v = ByteData.sublistView(h);
+    final memory = v.getUint32(9), rounds = v.getUint32(13);
+    // 参数来自文件，限制上限，避免恶意文件耗尽内存。
+    if (memory < 8 || memory > 262144 || rounds < 1 || rounds > 10) {
+      throw BackupException(BackupError.damaged);
+    }
+    return _derive(password, h.sublist(17), memory, rounds);
+  }
+
+  static String _hex(List<int> b) => b.map((x) => x.toRadixString(16).padLeft(2, '0')).join();
+  static List<int> _unhex(String s) =>
+      [for (var i = 0; i < s.length; i += 2) int.parse(s.substring(i, i + 2), radix: 16)];
 
   static Uint8List _u32(int n) => (ByteData(4)..setUint32(0, n)).buffer.asUint8List();
 

@@ -8,6 +8,7 @@ import '../core/update.dart';
 import 'common.dart';
 import 'diary_editor.dart';
 import 'ledger.dart';
+import 'photos.dart';
 import 'search.dart';
 import 'settings_page.dart';
 import 'theme.dart';
@@ -255,6 +256,11 @@ class DiaryRow extends StatelessWidget {
                   ),
               ]),
             ),
+            if (d.photos.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(left: 14, top: 3),
+                child: SizedBox.square(dimension: 64, child: Photo(d.photos.first, radius: 10)),
+              ),
           ]),
         ),
       );

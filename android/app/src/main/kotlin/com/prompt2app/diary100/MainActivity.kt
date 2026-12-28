@@ -59,9 +59,17 @@ class MainActivity : FlutterFragmentActivity() {
                 else -> result.notImplemented()
             }
         }
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "nightnote/photo").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "shrink" -> work(result) {
+                    PhotoShrink.run(call.argument<String>("path")!!, call.argument<Int>("side")!!, call.argument<Int>("quality")!!)
+                }
+                else -> result.notImplemented()
+            }
+        }
     }
 
-    private fun work(result: MethodChannel.Result, job: () -> String) = thread {
+    private fun work(result: MethodChannel.Result, job: () -> Any) = thread {
         val r = runCatching(job)
         runOnUiThread { r.fold({ result.success(it) }, { result.error("failed", it.message, null) }) }
     }

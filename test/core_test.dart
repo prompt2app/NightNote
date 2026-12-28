@@ -73,8 +73,13 @@ void main() {
     await phone.save(diary(same, '新手机旧稿', at: 2));
     await phone.save(diary(newer, '新手机改过', at: 9));
     await phone.save(diary(mine, '只在新手机'));
-    final file = await old.exportBackup('密码abc123');
-    final r = await phone.importBackup(file, '密码abc123');
+    final f = File('${a.path}/x.diary');
+    await old.exportBackup(f, '密码abc123');
+    final file = f.readAsBytesSync();
+    expect(file[8], 1); // 没有图片时，旧版 App 也能导入
+    Future<ImportResult> load(List<int> bytes, String pw) =>
+        phone.importBackup(File('${b.path}/y.diary')..writeAsBytesSync(bytes), pw);
+    final r = await load(file, '密码abc123');
     expect((r.added, r.updated, r.kept, r.bad), (1, 1, 1, 0));
     expect((phone.find(same) as Diary).body, '旧手机改过');
     expect((phone.find(newer) as Diary).body, '新手机改过');
@@ -82,9 +87,63 @@ void main() {
     expect(phone.people.single.received, 80050);
 
     Matcher fails(BackupError e) => throwsA(isA<BackupException>().having((x) => x.error, 'error', e));
-    await expectLater(phone.importBackup(file, 'wrong'), fails(BackupError.wrongPassword));
-    await expectLater(phone.importBackup(Uint8List.fromList(file.sublist(0, file.length - 9)), '密码abc123'), fails(BackupError.damaged));
-    await expectLater(phone.importBackup(Uint8List.fromList(List.filled(500, 65)), 'x'), fails(BackupError.notBackup));
+    await expectLater(load(file, 'wrong'), fails(BackupError.wrongPassword));
+    await expectLater(load(Uint8List.fromList(file.sublist(0, file.length - 9)), '密码abc123'), fails(BackupError.damaged));
+    await expectLater(load(Uint8List.fromList(List.filled(500, 65)), 'x'), fails(BackupError.notBackup));
+  });
+
+  test('图片：加密存放，删图删日记时跟着删，没人用的下次启动清掉', () async {
+    final v = MemVault(), s = Store(a, v), id = newId();
+    await s.load();
+    final img = Uint8List.fromList('PLAINTEXT'.codeUnits);
+    final p1 = await s.addPhoto(img), p2 = await s.addPhoto(img), lost = await s.addPhoto(img);
+    Set<String> files() => {for (final f in Directory('${a.path}/photos').listSync()) f.uri.pathSegments.last.split('.').first};
+    Diary d(List<String> p) =>
+        Diary(id: id, date: DateTime(2026, 12, 28), createdAt: 1, updatedAt: 1, title: '', body: '', photos: p);
+    expect(String.fromCharCodes(File('${a.path}/photos/$p1.img').readAsBytesSync()).contains('PLAINTEXT'), false);
+    await s.save(d([p1, p2]));
+    expect((d([p1, p2]).isEmpty, d([p1, p2]).heading), (false, '2 张图片'));
+    expect(files(), {p1, p2, lost});
+    final bad = File('${a.path}/${newId()}.rec')..writeAsBytesSync(List.filled(60, 7));
+    await Store(a, v).load();
+    expect(files(), {p1, p2, lost}); // 有读不出的日记时不清
+    bad.deleteSync();
+    final again = Store(a, v);
+    await again.load();
+    expect(files(), {p1, p2});
+    expect(await again.photo(p1), img);
+    await again.save(d([p2]));
+    expect(files(), {p2});
+    await again.remove(id);
+    expect(files(), isEmpty);
+    expect(() => Record.fromJson(d(['../evil']).toJson()), throwsFormatException);
+  });
+
+  test('带图片的备份：换手机能还原，坏图跳过，损坏和密码错能分清', () async {
+    final old = Store(a, MemVault()), phone = Store(b, MemVault());
+    await old.load();
+    await phone.load();
+    final big = randomBytes(300000), small = randomBytes(10);
+    final p = [await old.addPhoto(big), await old.addPhoto(small), await old.addPhoto(small)];
+    final id = newId();
+    await old.save(Diary(id: id, date: DateTime(2026, 12, 28), createdAt: 1, updatedAt: 1, title: '', body: 'x', photos: p));
+    File('${a.path}/photos/${p[2]}.img').writeAsBytesSync(List.filled(50, 1));
+    final f = File('${a.path}/x.diary');
+    expect(await old.exportBackup(f, 'secret1'), 1);
+    final bytes = f.readAsBytesSync();
+    Future<ImportResult> load(List<int> x, String pw) => phone.importBackup(File('${b.path}/y.diary')..writeAsBytesSync(x), pw);
+    Matcher fails(BackupError e) => throwsA(isA<BackupException>().having((x) => x.error, 'error', e));
+    await expectLater(load(bytes, 'wrong'), fails(BackupError.wrongPassword));
+    await expectLater(load(bytes.sublist(0, 200000), 'secret1'), fails(BackupError.damaged));
+    await expectLater(load([...bytes]..[8] = 3, 'secret1'), fails(BackupError.newerVersion));
+    expect((await load(bytes, 'secret1')).added, 1);
+    expect((phone.find(id) as Diary).photos, p);
+    expect(await phone.photo(p[0]), big);
+    expect(await phone.photo(p[1]), small);
+    // 手机里的图丢了，再导一次能找回
+    File('${b.path}/photos/${p[0]}.img').deleteSync();
+    expect((await load(bytes, 'secret1')).kept, 1);
+    expect(await phone.photo(p[0]), big);
   });
 
   test('外来数据的编号不能当路径用', () {

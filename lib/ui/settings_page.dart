@@ -9,6 +9,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../core/crypto.dart';
 import '../core/models.dart';
+import '../core/photos.dart';
 import '../core/settings.dart';
 import '../core/update.dart';
 import '../core/version.dart';
@@ -111,7 +112,7 @@ class SettingsPage extends StatelessWidget {
                     const SizedBox(height: 6),
                     const Padding(
                       padding: EdgeInsets.only(right: 44),
-                      child: Text('把日记和账目导出成一个加密文件，再到新手机上导入。新手机上已有的内容会保留。',
+                      child: Text('把全部内容导出成一个加密文件，再到新手机上导入。新手机上已有的内容会保留。',
                           style: TextStyle(fontSize: 13, height: 1.65, color: Colors.white)),
                     ),
                     const SizedBox(height: 18),
@@ -145,7 +146,7 @@ class SettingsPage extends StatelessWidget {
                       row('检查更新', value(busy ? '正在检查…' : appVersion), () => checkUpdate(context))),
               const SizedBox(height: 18),
             ],
-            const Text('日记和账目只存在这台手机里，不会上传。App 只在检查和下载更新时联网。卸载前请先导出备份。',
+            const Text('日记、图片和账目只存在这台手机里，不会上传。App 只在检查和下载更新时联网。卸载前请先导出备份。',
                 style: TextStyle(fontSize: 13, height: 1.7, color: muted)),
             Align(
               alignment: Alignment.centerLeft,
@@ -251,7 +252,8 @@ class _ExportSheetState extends State<_ExportSheet> {
   final _a = TextEditingController(), _b = TextEditingController();
   String? _errorA, _errorB;
   bool _busy = false, _delivered = false;
-  Uint8List? _file;
+  File? _file;
+  int _skipped = 0;
   final _name = '夜记备份-${dayKey(DateTime.now())}.diary';
 
   @override
@@ -270,10 +272,12 @@ class _ExportSheetState extends State<_ExportSheet> {
     FocusScope.of(context).unfocus();
     setState(() => _busy = true);
     try {
-      final f = await AppScope.of(context).store.exportBackup(_a.text);
+      final store = AppScope.of(context).store;
+      final f = File('${(await getTemporaryDirectory()).path}/$_name');
+      _skipped = await store.exportBackup(f, _a.text);
       if (mounted) setState(() => _file = f);
     } catch (_) {
-      if (mounted) setState(() => _errorB = '导出没有成功，请再试一次');
+      if (mounted) setState(() => _errorB = '导出没有成功，请检查手机空间后再试');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -281,7 +285,10 @@ class _ExportSheetState extends State<_ExportSheet> {
 
   Future<void> _saveFile() async {
     try {
-      final uri = await AppScope.of(context).external(() => FilePicker.saveFile(fileName: _name, bytes: _file!));
+      final uri = await AppScope.of(context).external(() => FilePicker.supportsSaveFileFromStream
+          ? FilePicker.saveFileFromStream(
+              fileName: _name, data: _file!.openRead().map((b) => b is Uint8List ? b : Uint8List.fromList(b)))
+          : FilePicker.saveFile(fileName: _name, bytes: _file!.readAsBytesSync()));
       if (uri != null && mounted) setState(() => _delivered = true);
     } catch (_) {
       if (mounted) setState(() => _errorB = '没保存上，请换个位置再试');
@@ -291,10 +298,8 @@ class _ExportSheetState extends State<_ExportSheet> {
   Future<void> _share() async {
     final app = AppScope.of(context);
     try {
-      final f = File('${(await getTemporaryDirectory()).path}/$_name');
-      await f.writeAsBytes(_file!, flush: true);
       final r = await app.external(() => SharePlus.instance
-          .share(ShareParams(files: [XFile(f.path, mimeType: 'application/octet-stream')])));
+          .share(ShareParams(files: [XFile(_file!.path, mimeType: 'application/octet-stream')])));
       if (r.status == ShareResultStatus.success && mounted) setState(() => _delivered = true);
     } catch (_) {
       if (mounted) setState(() => _errorB = '没发出去，请改用「保存到手机」');
@@ -304,12 +309,14 @@ class _ExportSheetState extends State<_ExportSheet> {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
+    final photos = app.store.photoIds.length;
     const text = TextStyle(fontSize: 14, height: 1.7, color: body2);
     if (_file != null) {
       return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         SheetTitle(_delivered ? '备份已导出' : '备份做好了'),
         const SizedBox(height: 8),
         Text(_delivered ? '在新手机上装好夜记，打开设置，点「导入备份」，选这个文件。\n$_name' : '选一个地方存放。文件已加密，没有备份密码打不开。\n$_name', style: text),
+        if (_skipped > 0) Text('有 $_skipped 张图片读不出来，没有放进备份。', style: const TextStyle(color: danger, fontSize: 13)),
         if (_errorB != null) Text(_errorB!, style: const TextStyle(color: danger, fontSize: 13)),
         const SizedBox(height: 22),
         if (_delivered)
@@ -324,7 +331,7 @@ class _ExportSheetState extends State<_ExportSheet> {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const SheetTitle('给备份设个密码'),
       const SizedBox(height: 8),
-      const Text('在新手机上导入时要用。密码忘了无法找回，备份也打不开。', style: text),
+      Text('在新手机上导入时要用。密码忘了无法找回，备份也打不开。${photos > 0 ? '\n包含 $photos 张图片，导出会慢一些。' : ''}', style: text),
       const SizedBox(height: 10),
       _PasswordField(_a, '备份密码', error: _errorA),
       const SizedBox(height: 8),
@@ -341,17 +348,28 @@ Future<void> startImport(BuildContext context) async {
     // 不按扩展名过滤：安卓系统不认识 .diary，过滤后会选不中文件。
     final f = await app.external(() => FilePicker.pickFile());
     if (f == null) return;
-    final bytes = await f.readAsBytes();
-    if (context.mounted) await showSheet<void>(context, ImportSheet(f.name, bytes));
+    // 边读边写到缓存，带图片的备份可能很大。
+    final copy = File('${(await getTemporaryDirectory()).path}/import.diary');
+    try {
+      final out = copy.openWrite();
+      try {
+        await out.addStream(f.readAsByteStream());
+      } finally {
+        await out.close();
+      }
+      if (context.mounted) await showSheet<void>(context, ImportSheet(f.name, copy));
+    } finally {
+      await PhotoPicker.cleanUp(copy.parent);
+    }
   } catch (_) {
     if (context.mounted) toast(context, '读不了这个文件，请换个位置再试');
   }
 }
 
 class ImportSheet extends StatefulWidget {
-  const ImportSheet(this.name, this.bytes, {super.key});
+  const ImportSheet(this.name, this.file, {super.key});
   final String name;
-  final Uint8List bytes;
+  final File file;
   @override
   State<ImportSheet> createState() => _ImportSheetState();
 }
@@ -376,7 +394,7 @@ class _ImportSheetState extends State<ImportSheet> {
       _error = null;
     });
     try {
-      final r = await AppScope.of(context).store.importBackup(widget.bytes, _pw.text);
+      final r = await AppScope.of(context).store.importBackup(widget.file, _pw.text);
       _done = [
         '新增 ${r.added} 条',
         if (r.updated > 0) '更新 ${r.updated} 条',
