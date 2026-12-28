@@ -120,6 +120,17 @@ void main() {
     expect((old.pinLength, await old.checkPin('123456')), (6, true));
   });
 
+  test('字体大小会记住，存坏了回到标准', () async {
+    final v = MemVault();
+    await Settings(v).setFontSize(25);
+    final s = Settings(v);
+    await s.load();
+    expect(s.fontSize, 25);
+    v.m['font_size'] = '999';
+    await s.load();
+    expect(s.fontSize, 18);
+  });
+
   test('金额', () {
     expect((parseCents('12.5'), parseCents('0'), parseCents('1.234'), parseCents('.5')), (1250, null, null, 50));
     expect((money(123456789), money(80000)), ('¥1,234,567.89', '¥800'));

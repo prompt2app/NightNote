@@ -20,6 +20,10 @@ class Settings extends ChangeNotifier {
   bool hasPin = false;
   bool biometric = false;
   int lockAfter = 0; // 秒
+
+  /// 日记正文的字号，标题按比例放大。
+  static const fontSizes = [15, 18, 21, 25, 30];
+  int fontSize = 18;
   String? _pin; // 盐:摘要:位数
 
   static const newPinLength = 4;
@@ -35,6 +39,8 @@ class Settings extends ChangeNotifier {
 
   Future<void> load() async {
     theme = await vault.read('theme') ?? 'night';
+    final f = int.tryParse(await vault.read('font_size') ?? '');
+    fontSize = fontSizes.contains(f) ? f! : 18;
     _pin = await vault.read('pin');
     hasPin = _pin != null;
     biometric = await vault.read('biometric') == '1';
@@ -47,6 +53,12 @@ class Settings extends ChangeNotifier {
     theme = v;
     notifyListeners();
     await vault.write('theme', v);
+  }
+
+  Future<void> setFontSize(int v) async {
+    fontSize = v;
+    notifyListeners();
+    await vault.write('font_size', '$v');
   }
 
   Future<void> setBiometric(bool v) async {

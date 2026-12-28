@@ -1,7 +1,7 @@
 name: diary100
 description: "NightNote 夜记：只存在本机的加密日记和人情账本"
 publish_to: 'none'
-version: 1.0.4+5
+version: 1.0.5+6
 
 environment:
   sdk: ^3.14.0

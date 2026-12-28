@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/models.dart';
+import '../core/settings.dart';
 import 'common.dart';
 import 'theme.dart';
 
@@ -23,6 +24,7 @@ class _DiaryEditorState extends State<DiaryEditor> with WidgetsBindingObserver {
   late final int _created = widget.diary?.createdAt ?? DateTime.now().millisecondsSinceEpoch;
   late String _saved = _snapshot();
   late final _store = AppScope.of(context).store;
+  late final _settings = AppScope.of(context).settings;
   Timer? _timer;
   String _status = '';
   bool _deleted = false;
@@ -35,7 +37,10 @@ class _DiaryEditorState extends State<DiaryEditor> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     _title.addListener(_changed);
     _body.addListener(_changed);
+    _settings.addListener(_restyle);
   }
+
+  void _restyle() => setState(() {});
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
@@ -95,6 +100,7 @@ class _DiaryEditorState extends State<DiaryEditor> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _settings.removeListener(_restyle);
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     _title.dispose();
@@ -107,8 +113,8 @@ class _DiaryEditorState extends State<DiaryEditor> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final accent = Theme.of(context).colorScheme.primary;
     final scaler = MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.6);
-    final size = scaler.scale(18), line = (size * 2.2).roundToDouble();
-    final titleSize = scaler.scale(22);
+    final size = scaler.scale(_settings.fontSize.toDouble()), line = (size * 2.2).roundToDouble();
+    final titleSize = (size * 1.22).roundToDouble();
     TextStyle style(double s, FontWeight w) =>
         TextStyle(fontFamily: serif, fontSize: s, height: line / s, fontWeight: w, color: ink, leadingDistribution: TextLeadingDistribution.even);
     StrutStyle strut(double s) =>
@@ -136,6 +142,18 @@ class _DiaryEditorState extends State<DiaryEditor> with WidgetsBindingObserver {
                     child: Text(_status,
                         textAlign: TextAlign.center,
                         style: TextStyle(fontSize: 13, color: _status.startsWith('没') ? danger : muted))),
+                IconButton(
+                    onPressed: () {
+                      FocusScope.of(context).unfocus();
+                      showModalBottomSheet<void>(
+                          context: context,
+                          backgroundColor: Colors.white,
+                          barrierColor: Colors.black12, // 调的时候要看得见正文的变化
+                          builder: (_) => _FontSheet(_settings));
+                    },
+                    tooltip: '字体大小',
+                    color: body2,
+                    icon: const Icon(Icons.format_size, size: 22)),
                 if (widget.diary != null)
                   IconButton(onPressed: _delete, tooltip: '删除', color: body2, icon: const Icon(Icons.delete_outline, size: 22)),
                 TextButton(onPressed: _close, child: const Text('完成', style: TextStyle(fontSize: 16))),
@@ -214,6 +232,54 @@ class _DiaryEditorState extends State<DiaryEditor> with WidgetsBindingObserver {
       ),
     );
   }
+}
+
+class _FontSheet extends StatelessWidget {
+  const _FontSheet(this.settings);
+  final Settings settings;
+  static const _names = ['小', '标准', '大', '特大', '超大'];
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: settings,
+        builder: (context, _) {
+          const sizes = Settings.fontSizes;
+          final i = sizes.indexOf(settings.fontSize);
+          Widget step(String tip, double size, int to) => IconButton(
+              onPressed: to < 0 || to >= sizes.length ? null : () => settings.setFontSize(sizes[to]),
+              icon: Text('A',
+                  semanticsLabel: tip,
+                  textScaler: TextScaler.noScaling,
+                  style: TextStyle(fontFamily: serif, fontSize: size, color: to < 0 || to >= sizes.length ? muted : ink)));
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(28, 24, 28, 14),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Row(children: [
+                  Expanded(child: Text('字体大小', style: serifTitle.copyWith(fontSize: 21))),
+                  Text(_names[i], style: const TextStyle(fontSize: 15, color: body2)),
+                ]),
+                const SizedBox(height: 10),
+                Row(children: [
+                  step('缩小', 17, i - 1),
+                  Expanded(
+                    child: Slider(
+                      value: i.toDouble(),
+                      max: sizes.length - 1.0,
+                      divisions: sizes.length - 1,
+                      semanticFormatterCallback: (v) => _names[v.round()],
+                      onChanged: (v) {
+                        if (v.round() != i) settings.setFontSize(sizes[v.round()]);
+                      },
+                    ),
+                  ),
+                  step('放大', 28, i + 1),
+                ]),
+              ]),
+            ),
+          );
+        },
+      );
 }
 
 class _Lines extends CustomPainter {
