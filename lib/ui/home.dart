@@ -90,12 +90,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             final scheme = Scheme.of(app.settings.theme);
             final diaries = app.store.diaries, ledgers = app.store.ledgers;
             bool thisMonth(Record r) => r.date.year == now.year && r.date.month == now.month;
-            final days = diaries.where(thisMonth).map((d) => d.date.day).toSet().length;
             final spent = ledgers
                 .where((l) => thisMonth(l) && l.type == LedgerType.spend)
                 .fold(0, (a, l) => a + l.cents);
             final sub = _tab == 0
-                ? '${now.year} 年，${days == 0 ? '这个月还没写' : '这个月写了 $days 天'}'
+                ? '${now.year} 年'
                 : '${now.year} 年，这个月花了 ${money(spent)}';
             return Stack(children: [
               CustomScrollView(key: PageStorageKey('$_tab-$_view'), slivers: [
@@ -117,7 +116,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                           padding: const EdgeInsets.fromLTRB(28, 4, 28, 12),
                           child: Text('有 ${app.store.unreadable} 条记录读不出来，文件已原样保留。可以导入备份找回。',
                               style: const TextStyle(color: danger, fontSize: 13)))),
-                if (_tab == 0) ..._diarySlivers(diaries, now, scheme),
+                if (_tab == 0) ..._diarySlivers(diaries, now, scheme, app.settings.simpleList),
                 if (_tab == 1) ...[
                   SliverToBoxAdapter(child: _ViewSwitch(_view, (v) => setState(() => _view = v))),
                   ...ledgerSlivers(context, app.store, _view, now, _go),
@@ -191,7 +190,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         ]),
       );
 
-  List<Widget> _diarySlivers(List<Diary> all, DateTime now, Scheme scheme) {
+  List<Widget> _diarySlivers(List<Diary> all, DateTime now, Scheme scheme, bool simple) {
     if (all.isEmpty) {
       return [
         SliverToBoxAdapter(
@@ -209,6 +208,21 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             ]),
           ),
         )
+      ];
+    }
+    if (simple) {
+      final years = <int, List<Diary>>{};
+      for (final d in all) {
+        years.putIfAbsent(d.date.year, () => []).add(d);
+      }
+      return [
+        for (final (n, e) in years.entries.indexed) ...[
+          SliverToBoxAdapter(child: _YearTitle(e.key, first: n == 0)),
+          SliverList.builder(
+            itemCount: e.value.length,
+            itemBuilder: (c, i) => _SimpleRow(e.value[i], onTap: () => _go(DiaryEditor(diary: e.value[i]))),
+          ),
+        ]
       ];
     }
     final months = <String, List<Diary>>{};
@@ -270,6 +284,58 @@ class DiaryRow extends StatelessWidget {
   }
 }
 
+class _YearTitle extends StatelessWidget {
+  const _YearTitle(this.year, {required this.first});
+  final int year;
+  final bool first;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: EdgeInsets.fromLTRB(28, first ? 4 : 28, 28, 6),
+        child: Text('$year 年', style: serifTitle.copyWith(fontSize: 22)),
+      );
+}
+
+/// 简洁列表的一行：日期、标题、一行摘要。
+class _SimpleRow extends StatelessWidget {
+  const _SimpleRow(this.d, {required this.onTap});
+  final Diary d;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final font = AppScope.of(context).settings.fontSize;
+    final title = listTitleSize(font), day = (title * .84).clamp(12.0, 18.0);
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 28),
+        padding: const EdgeInsets.symmetric(vertical: 11),
+        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: hairline))),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+          SizedBox(
+            width: MediaQuery.textScalerOf(context).scale(day) * 2.7 + 16,
+            child: Text('${d.date.month}/${d.date.day}',
+                maxLines: 1,
+                semanticsLabel: '${d.date.month} 月 ${d.date.day} 日',
+                style: TextStyle(fontFamily: serif, fontSize: day, color: Theme.of(context).colorScheme.primary)),
+          ),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(d.heading,
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: serifTitle.copyWith(fontSize: title, height: 1.4)),
+              if (d.excerpt.isNotEmpty)
+                Text(d.excerpt,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: listTextSize(font), height: 1.7, color: body2)),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
 class DayMark extends StatelessWidget {
   const DayMark(this.date, {super.key, this.fullDate = false});
   final DateTime date;
@@ -306,7 +372,7 @@ class _MonthBar extends StatelessWidget {
             child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
               Text(monthName(m.month), style: serifTitle.copyWith(fontSize: 24)),
               const SizedBox(width: 10),
-              Text('${m.year} 年，写了 ${days.length} 天', style: const TextStyle(fontSize: 13, color: muted)),
+              Text('${m.year} 年', style: const TextStyle(fontSize: 13, color: muted)),
             ]),
           ),
         Semantics(

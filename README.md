@@ -4,6 +4,7 @@
 
 <p>
 <img src="docs/images/diary.png" width="200" alt="日记列表">
+<img src="docs/images/simple.png" width="200" alt="简洁列表">
 <img src="docs/images/editor.png" width="200" alt="写日记">
 <img src="docs/images/gifts.png" width="200" alt="人情往来">
 <img src="docs/images/sakura.png" width="200" alt="樱花主题">
@@ -16,7 +17,7 @@
 
 ## 功能
 
-- **日记**：按月列表、自动保存、搜索，字体大小七档可调，列表一起变；每篇可以放 9 张图片，从相册选或拍照
+- **日记**：按月列表、自动保存、搜索，字体大小七档可调，列表一起变；列表有「按月」和「简洁」两种风格；每篇可以放 9 张图片，从相册选或拍照
 - **记账**：个人花销；人情往来（收礼、随礼，按人汇总）
 - **应用密码**：4 位数字，可用指纹或面容；连错 5 次要等待
 - **换手机**：导出加密备份，在新手机上导入合并

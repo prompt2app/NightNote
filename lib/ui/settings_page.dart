@@ -87,6 +87,7 @@ class SettingsPage extends StatelessWidget {
             Text('设置', style: serifTitle.copyWith(fontSize: 30)),
             const SizedBox(height: 8),
             row('主题', value(scheme.name), () => showSheet<void>(context, const _ThemeSheet())),
+            row('日记列表', value(s.simpleList ? '简洁' : '按月'), () => showSheet<void>(context, const _ListStyleSheet())),
             row('日记字体大小', value(s.fontName), () => showModalBottomSheet<void>(
                 context: context, backgroundColor: Colors.white, builder: (_) => FontSheet(s, sample: true))),
             const Padding(
@@ -209,6 +210,105 @@ class _ThemeSheet extends StatelessWidget {
           ]),
         ),
       ]),
+    );
+  }
+}
+
+/// 两种列表风格，各配一张小示意图。
+class _ListStyleSheet extends StatelessWidget {
+  const _ListStyleSheet();
+
+  @override
+  Widget build(BuildContext context) {
+    final s = AppScope.of(context).settings;
+    return ListenableBuilder(
+      listenable: s,
+      builder: (context, _) {
+        final scheme = Scheme.of(s.theme);
+        Widget bar(double w, double h, Color c) =>
+            Container(width: w, height: h, decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(2)));
+        const line = Color(0xFFD5DAE8);
+        Widget month() => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+                for (var i = 0; i < 14; i++) bar(3, 11, const [2, 7, 11].contains(i) ? scheme.accent : hairline),
+              ]),
+              for (final photo in const [true, false, true])
+                Padding(
+                  padding: const EdgeInsets.only(top: 13),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    bar(13, 15, scheme.accent),
+                    const SizedBox(width: 9),
+                    Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      bar(44, 6, ink),
+                      const SizedBox(height: 5),
+                      bar(56, 4, line),
+                      const SizedBox(height: 4),
+                      bar(40, 4, line),
+                    ]),
+                    const Spacer(),
+                    if (photo) bar(22, 22, scheme.wash),
+                  ]),
+                ),
+            ]);
+        Widget simple() => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              bar(34, 9, ink),
+              for (var i = 0; i < 4; i++)
+                Container(
+                  padding: const EdgeInsets.symmetric(vertical: 6.5),
+                  decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: hairline))),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    bar(15, 6, scheme.accent),
+                    const SizedBox(width: 9),
+                    Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      bar(const [52.0, 38.0, 46.0, 30.0][i], 6, ink),
+                      const SizedBox(height: 5),
+                      bar(72, 4, line),
+                    ]),
+                  ]),
+                ),
+            ]);
+        Widget option(bool v, String name, String text, Widget picture) {
+          final on = s.simpleList == v;
+          return Expanded(
+            child: Semantics(
+              button: true,
+              selected: on,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => s.setSimpleList(v),
+                child: Column(children: [
+                  Container(
+                    height: 168,
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(15),
+                    decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(width: 2, color: on ? scheme.accent : hairline)),
+                    child: ExcludeSemantics(child: picture),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(name,
+                      style: TextStyle(
+                          fontSize: 15, color: on ? scheme.accent : ink, fontWeight: on ? FontWeight.w600 : FontWeight.w400)),
+                  const SizedBox(height: 2),
+                  Text(text, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, height: 1.5, color: muted)),
+                ]),
+              ),
+            ),
+          );
+        }
+
+        return Column(children: [
+          const SheetTitle('日记列表'),
+          const SizedBox(height: 18),
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            option(false, '按月', '显示写过的日子和图片', month()),
+            const SizedBox(width: 14),
+            option(true, '简洁', '按年分段，只有文字', simple()),
+          ]),
+        ]);
+      },
     );
   }
 }

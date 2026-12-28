@@ -30,6 +30,9 @@ class Settings extends ChangeNotifier {
   String get fontName => fontNames[fontSizes.indexOf(fontSize)];
   int fontSize = 18;
 
+  /// 简洁列表：按年分段，每篇只显示日期、标题和摘要。
+  bool simpleList = false;
+
   /// 每天最多自动检查一次新版本。
   bool autoUpdate = true;
   String? _pin; // 盐:摘要:位数
@@ -49,6 +52,7 @@ class Settings extends ChangeNotifier {
     theme = await vault.read('theme') ?? 'night';
     final f = int.tryParse(await vault.read('font_size') ?? '');
     fontSize = fontSizes.contains(f) ? f! : 18;
+    simpleList = await vault.read('list_style') == 'simple';
     autoUpdate = await vault.read('update_auto') != '0';
     _pin = await vault.read('pin');
     hasPin = _pin != null;
@@ -68,6 +72,12 @@ class Settings extends ChangeNotifier {
     autoUpdate = v;
     notifyListeners();
     await vault.write('update_auto', v ? '1' : '0');
+  }
+
+  Future<void> setSimpleList(bool v) async {
+    simpleList = v;
+    notifyListeners();
+    await vault.write('list_style', v ? 'simple' : 'month');
   }
 
   Future<void> setFontSize(int v) async {

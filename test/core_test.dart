@@ -193,6 +193,16 @@ void main() {
     expect(s.fontSize, 18);
   });
 
+  test('列表风格默认按月，选了简洁会记住', () async {
+    final v = MemVault(), s = Settings(v);
+    await s.load();
+    expect(s.simpleList, false);
+    await s.setSimpleList(true);
+    final again = Settings(v);
+    await again.load();
+    expect(again.simpleList, true);
+  });
+
   test('默认退出应用才锁定，自己选过的时间保留', () async {
     final v = MemVault(), s = Settings(v);
     await s.load();
