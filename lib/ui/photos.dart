@@ -60,27 +60,54 @@ class Photo extends StatelessWidget {
       );
 }
 
-/// 一张占满宽度，两张或四张每行两张，其余每行三张。
-class PhotoGrid extends StatelessWidget {
-  const PhotoGrid(this.ids, {super.key, required this.onTap});
-  final List<String> ids;
-  final ValueChanged<int> onTap;
+/// 正文里的图片：占满宽度，按原比例完整显示。
+class InlinePhoto extends StatelessWidget {
+  const InlinePhoto(this.id, {super.key, required this.label, required this.onTap, required this.onMenu});
+  final String id, label;
+  final VoidCallback onTap, onMenu;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
-        const gap = 8.0;
-        final n = ids.length, cols = n == 1 ? 1 : n == 2 || n == 4 ? 2 : 3;
-        final w = ((box.maxWidth - gap * (cols - 1)) / cols).floorToDouble();
-        return Wrap(spacing: gap, runSpacing: gap, children: [
-          for (var i = 0; i < n; i++)
-            Semantics(
-              button: true,
-              label: '第 ${i + 1} 张图片',
-              child: GestureDetector(
-                onTap: () => onTap(i),
-                child: SizedBox(width: w, height: n == 1 ? w * .75 : w, child: Photo(ids[i])),
+        final empty = SizedBox(width: box.maxWidth, height: box.maxWidth * .75);
+        return Stack(children: [
+          Semantics(
+            button: true,
+            label: label,
+            child: GestureDetector(
+              onTap: onTap,
+              onLongPress: onMenu,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: ColoredBox(
+                  color: const Color(0xFFEFF1F7),
+                  child: Image(
+                    image: ResizeImage(PhotoImage(AppScope.of(context).store, id),
+                        width: (box.maxWidth * MediaQuery.devicePixelRatioOf(context)).round()),
+                    width: box.maxWidth,
+                    fit: BoxFit.fitWidth,
+                    gaplessPlayback: true,
+                    frameBuilder: (_, child, frame, _) => frame == null ? empty : child,
+                    errorBuilder: (_, _, _) => Stack(alignment: Alignment.center, children: [
+                      empty,
+                      const Icon(Icons.broken_image_outlined, color: muted, semanticLabel: '图片读不出来'),
+                    ]),
+                  ),
+                ),
               ),
             ),
+          ),
+          Positioned(
+            right: 4,
+            top: 4,
+            child: IconButton(
+              onPressed: onMenu,
+              tooltip: '移动或删除图片',
+              icon: const DecoratedBox(
+                decoration: BoxDecoration(color: Color(0x80000000), shape: BoxShape.circle),
+                child: Padding(padding: EdgeInsets.all(5), child: Icon(Icons.more_horiz, size: 20, color: Colors.white)),
+              ),
+            ),
+          ),
         ]);
       });
 }

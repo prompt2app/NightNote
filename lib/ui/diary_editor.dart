@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:material_ui/material_ui.dart';
 
+import '../core/diary_body.dart';
 import '../core/models.dart';
 import '../core/photos.dart';
 import 'common.dart';
@@ -20,28 +21,69 @@ class DiaryEditor extends StatefulWidget {
 
 class _DiaryEditorState extends State<DiaryEditor> with WidgetsBindingObserver {
   late final _title = TextEditingController(text: widget.diary?.title);
-  late final _body = TextEditingController(text: widget.diary?.body);
-  final _bodyFocus = FocusNode();
+  // 正文：文字段和图片交替，见 DiaryBody。
+  late List<_TextBlock> _texts;
+  late List<String> _photos;
+  _TextBlock? _last; // 光标最后所在的一段，图片插在这里
   late DateTime _date = widget.diary?.date ?? today();
   late final String _id = widget.diary?.id ?? newId();
   late final int _created = widget.diary?.createdAt ?? DateTime.now().millisecondsSinceEpoch;
-  late String _saved = _snapshot();
+  late String _saved;
   late final _store = AppScope.of(context).store;
   late final _settings = AppScope.of(context).settings;
   Timer? _timer;
   String _status = '';
   bool _deleted = false;
-  late List<String> _photos = widget.diary?.photos ?? const [];
   Future<void>? _adding;
 
-  String _snapshot() => '${dayKey(_date)}\u0000${_title.text}\u0000${_body.text}\u0000${_photos.join(',')}';
+  DiaryBody get _content => DiaryBody([for (final t in _texts) t.text.text], [..._photos]);
+
+  void _show(DiaryBody b) {
+    _photos = b.photos;
+    _last = null;
+    _texts = [
+      for (final t in b.texts) _TextBlock(t)..text.addListener(_changed),
+    ];
+    for (final t in _texts) {
+      t.focus.addListener(() {
+        if (t.focus.hasFocus) _last = t;
+        if (mounted) setState(() {});
+      });
+    }
+  }
+
+  /// 插入、移动、删除图片后重排。旧的输入框等这一帧画完再释放。
+  void _edit(void Function(DiaryBody) change) {
+    final b = _content, old = _texts;
+    change(b);
+    setState(() => _show(b));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final t in old) {
+        t.dispose();
+      }
+    });
+  }
+
+  void _write(_TextBlock t) {
+    setState(() => _last = t); // 空段先展开，再给光标
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _texts.contains(t)) t.focus.requestFocus();
+    });
+  }
+
+  String _snapshot() {
+    final (body, at) = _content.compose();
+    return '${dayKey(_date)}\u0000${_title.text}\u0000$body\u0000${_photos.join(',')}\u0000${at.join(',')}';
+  }
 
   @override
   void initState() {
     super.initState();
+    final d = widget.diary;
+    _show(DiaryBody.parse(d?.body ?? '', d?.photos ?? const [], d?.photoAt));
+    _saved = _snapshot();
     WidgetsBinding.instance.addObserver(this);
     _title.addListener(_changed);
-    _body.addListener(_changed);
     _settings.addListener(_restyle);
   }
 
@@ -63,9 +105,10 @@ class _DiaryEditorState extends State<DiaryEditor> with WidgetsBindingObserver {
     _timer?.cancel();
     final snap = _snapshot();
     if (_deleted || snap == _saved) return true;
+    final (body, at) = _content.compose();
     final d = Diary(
         id: _id, date: _date, createdAt: _created, updatedAt: DateTime.now().millisecondsSinceEpoch,
-        title: _title.text, body: _body.text, photos: _photos);
+        title: _title.text, body: body, photos: _photos, photoAt: at);
     try {
       if (d.isEmpty) {
         // 新建后什么都没写就不留空日记；已有的日记被清空时保留原文，删除要走删除按钮。
@@ -90,6 +133,8 @@ class _DiaryEditorState extends State<DiaryEditor> with WidgetsBindingObserver {
   }
 
   Future<void> _pickAndAdd(bool camera, int room) async {
+    final into = _last, offset = into?.text.selection.baseOffset ?? -1;
+    final ids = <String>[];
     FocusScope.of(context).unfocus();
     final app = AppScope.of(context);
     final files = <XFile>[];
@@ -100,9 +145,7 @@ class _DiaryEditorState extends State<DiaryEditor> with WidgetsBindingObserver {
       if (mounted) setState(() => _status = '正在加入图片…');
       for (final f in files.take(room)) {
         try {
-          final id = await _store.addPhoto(await PhotoPicker.shrink(f));
-          _photos = [..._photos, id];
-          if (mounted) setState(() {});
+          ids.add(await _store.addPhoto(await PhotoPicker.shrink(f)));
         } catch (_) {
           failed++;
         }
@@ -115,7 +158,11 @@ class _DiaryEditorState extends State<DiaryEditor> with WidgetsBindingObserver {
         await PhotoPicker.discard(f);
       }
     }
-    if (mounted) setState(() => _status = '');
+    if (!mounted) return;
+    setState(() => _status = '');
+    // 没点过正文就放在末尾
+    final i = into == null ? -1 : _texts.indexOf(into);
+    _edit((b) => i < 0 || offset < 0 ? b.insert(b.texts.length - 1, b.texts.last.length, ids) : b.insert(i, offset, ids));
     await _save();
     if (!mounted) return;
     if (failed > 0) {
@@ -128,13 +175,53 @@ class _DiaryEditorState extends State<DiaryEditor> with WidgetsBindingObserver {
   Future<void> _view(int i) async {
     FocusScope.of(context).unfocus();
     final id = await Navigator.push<String>(context, MaterialPageRoute(builder: (_) => PhotoViewer(_photos, i)));
-    if (id == null || !mounted) return;
+    if (id != null && mounted) await _removePhoto(id);
+  }
+
+  Future<void> _removePhoto(String id) async {
     // 已有的日记只剩这一张图时，删图就是删日记。
-    final last = widget.diary != null && _photos.length == 1 && _title.text.trim().isEmpty && _body.text.trim().isEmpty;
+    final last = widget.diary != null && _photos.length == 1 && _title.text.trim().isEmpty && _texts.every((t) => t.text.text.trim().isEmpty);
     if (!await confirm(context, '删除这张图片？', last ? '这篇日记没有别的内容，会一起删除，无法恢复。' : '删除后无法恢复。', '删除')) return;
     if (last) return _deleteNow();
-    setState(() => _photos = _photos.where((p) => p != id).toList());
+    if (!mounted) return;
+    _edit((b) => b.remove(b.photos.indexOf(id)));
     await _save();
+  }
+
+  Future<void> _photoMenu(int i) async {
+    if (_adding != null) return;
+    FocusScope.of(context).unfocus();
+    final id = _photos[i], b = _content;
+    final act = await showSheet<String>(
+        context,
+        Builder(builder: (c) {
+          Widget item(String key, IconData icon, String text, {bool on = true, Color color = ink}) => ListTile(
+              contentPadding: EdgeInsets.zero,
+              enabled: on,
+              leading: Icon(icon, color: on ? color : muted, size: 22),
+              title: Text(text, style: TextStyle(color: on ? color : muted)),
+              onTap: () => Navigator.pop(c, key));
+          return Column(children: [
+            item('up', Icons.arrow_upward, '上移', on: b.canUp(i)),
+            item('down', Icons.arrow_downward, '下移', on: b.canDown(i)),
+            item('write', Icons.edit_outlined, '在图片下面写字'),
+            item('delete', Icons.delete_outline, '删除图片', color: danger),
+          ]);
+        }));
+    if (!mounted || act == null) return;
+    final n = _photos.indexOf(id);
+    switch (act) {
+      case 'up':
+        _edit((b) => b.up(n));
+        await _save();
+      case 'down':
+        _edit((b) => b.down(n));
+        await _save();
+      case 'write':
+        _write(_texts[n + 1]);
+      case 'delete':
+        await _removePhoto(id);
+    }
   }
 
   Future<void> _close() async {
@@ -170,8 +257,9 @@ class _DiaryEditorState extends State<DiaryEditor> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     _title.dispose();
-    _body.dispose();
-    _bodyFocus.dispose();
+    for (final t in _texts) {
+      t.dispose();
+    }
     super.dispose();
   }
 
@@ -187,7 +275,14 @@ class _DiaryEditorState extends State<DiaryEditor> with WidgetsBindingObserver {
         StrutStyle(fontFamily: serif, fontSize: s, height: line / s, forceStrutHeight: true, leadingDistribution: TextLeadingDistribution.even);
     InputDecoration deco(String hint) => InputDecoration(
         hintText: hint, hintStyle: const TextStyle(color: Color(0xFF9AA0B5)), border: InputBorder.none, isCollapsed: true);
-    final count = _title.text.trim().characters.length + _body.text.replaceAll(RegExp(r'\s'), '').characters.length;
+    Widget lined(int minLines, Widget child) => CustomPaint(
+          painter: _Lines(line),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: minLines * line, minWidth: double.infinity),
+            child: MediaQuery.withNoTextScaling(child: child),
+          ),
+        );
+    final count = _title.text.trim().characters.length + _texts.fold(0, (n, t) => n + t.text.text.replaceAll(RegExp(r'\s'), '').characters.length);
 
     return PopScope(
       canPop: false,
@@ -229,7 +324,7 @@ class _DiaryEditorState extends State<DiaryEditor> with WidgetsBindingObserver {
             Expanded(
               child: LayoutBuilder(
                 builder: (context, box) => GestureDetector(
-                  onTap: _bodyFocus.requestFocus,
+                  onTap: () => _write(_texts.last),
                   behavior: HitTestBehavior.opaque,
                   child: SingleChildScrollView(
                     padding: const EdgeInsets.fromLTRB(30, 10, 30, 24),
@@ -251,40 +346,49 @@ class _DiaryEditorState extends State<DiaryEditor> with WidgetsBindingObserver {
                         ]),
                       ),
                       const SizedBox(height: 14),
-                      CustomPaint(
-                        painter: _Lines(line),
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(minHeight: (_photos.isEmpty ? ((box.maxHeight - 130) / line).floor().clamp(4, 100) : 4) * line, minWidth: double.infinity),
-                          child: MediaQuery.withNoTextScaling(
-                            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              TextField(
-                                controller: _title,
-                                maxLines: null,
-                                textInputAction: TextInputAction.next,
-                                keyboardType: TextInputType.text,
-                                onSubmitted: (_) => _bodyFocus.requestFocus(),
-                                cursorHeight: titleSize * 1.2,
-                                style: style(titleSize, FontWeight.w700),
-                                strutStyle: strut(titleSize),
-                                decoration: deco('标题'),
-                              ),
-                              TextField(
-                                controller: _body,
-                                focusNode: _bodyFocus,
-                                autofocus: widget.diary == null,
-                                maxLines: null,
-                                keyboardType: TextInputType.multiline,
-                                cursorHeight: size * 1.25,
-                                style: style(size, FontWeight.w400),
-                                strutStyle: strut(size),
-                                decoration: deco('今天发生了什么'),
-                              ),
-                            ]),
+                      lined(1, TextField(
+                        controller: _title,
+                        maxLines: null,
+                        textInputAction: TextInputAction.next,
+                        keyboardType: TextInputType.text,
+                        onSubmitted: (_) => _write(_texts.first),
+                        cursorHeight: titleSize * 1.2,
+                        style: style(titleSize, FontWeight.w700),
+                        strutStyle: strut(titleSize),
+                        decoration: deco('标题'),
+                      )),
+                      for (final (i, t) in _texts.indexed) ...[
+                        // 图片之间的空段只留一条缝，点一下就能写字
+                        if (t.text.text.isEmpty && !t.focus.hasFocus && t != _last && i < _texts.length - 1 && _photos.isNotEmpty)
+                          GestureDetector(
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () => _write(t),
+                              child: const SizedBox(height: 16, width: double.infinity))
+                        else
+                          Padding(
+                            padding: EdgeInsets.only(top: i == 0 ? 0 : 8, bottom: i == _texts.length - 1 ? 0 : 18),
+                            child: lined(
+                                _photos.isEmpty ? ((box.maxHeight - 130) / line).floor().clamp(4, 100) - 1 : i == _texts.length - 1 ? 2 : 1,
+                                TextField(
+                                  key: ObjectKey(t),
+                                  controller: t.text,
+                                  focusNode: t.focus,
+                                  autofocus: widget.diary == null && _photos.isEmpty,
+                                  maxLines: null,
+                                  keyboardType: TextInputType.multiline,
+                                  cursorHeight: size * 1.25,
+                                  style: style(size, FontWeight.w400),
+                                  strutStyle: strut(size),
+                                  decoration: deco(_photos.isEmpty ? '今天发生了什么' : ''),
+                                )),
                           ),
-                        ),
-                      ),
-                      if (_photos.isNotEmpty)
-                        Padding(padding: const EdgeInsets.only(top: 20), child: PhotoGrid(_photos, onTap: _view)),
+                        if (i < _photos.length)
+                          InlinePhoto(_photos[i],
+                              key: ValueKey(_photos[i]),
+                              label: '第 ${i + 1} 张图片',
+                              onTap: () => _view(i),
+                              onMenu: () => _photoMenu(i)),
+                      ],
                     ]),
                   ),
                 ),
@@ -314,6 +418,16 @@ class _DiaryEditorState extends State<DiaryEditor> with WidgetsBindingObserver {
         ),
       ),
     );
+  }
+}
+
+class _TextBlock {
+  _TextBlock(String t) : text = TextEditingController(text: t);
+  final TextEditingController text;
+  final focus = FocusNode();
+  void dispose() {
+    text.dispose();
+    focus.dispose();
   }
 }
 

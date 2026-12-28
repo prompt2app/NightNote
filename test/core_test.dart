@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:diary100/core/crypto.dart';
+import 'package:diary100/core/diary_body.dart';
 import 'package:diary100/core/models.dart';
 import 'package:diary100/core/settings.dart';
 import 'package:diary100/core/store.dart';
@@ -117,6 +118,47 @@ void main() {
     await again.remove(id);
     expect(files(), isEmpty);
     expect(() => Record.fromJson(d(['../evil']).toJson()), throwsFormatException);
+  });
+
+  test('正文里的图片：存取不变样，插入、移动、删除不丢字', () {
+    List<Object> show(DiaryBody b) => [b.texts, b.photos];
+    DiaryBody again(DiaryBody b) {
+      final (body, at) = b.compose();
+      return DiaryBody.parse(body, b.photos, at);
+    }
+
+    const parts = ['', 'a', '\n', 'a\n\nb', '\nc', 'd\n'];
+    for (final x in parts) {
+      for (final y in parts) {
+        for (final z in parts) {
+          final b = DiaryBody([x, y, z], ['p', 'q']);
+          expect(show(again(b)), show(b));
+          String words(DiaryBody b) => b.texts.join().replaceAll('\n', '');
+          for (final f in [(DiaryBody b) => b.up(1), (b) => b.down(0), (b) => b.remove(0), (b) => b.insert(1, 1, ['r', 's'])]) {
+            final c = DiaryBody([x, y, z], ['p', 'q']);
+            f(c);
+            expect(words(c), words(b));
+            expect(c.texts.length, c.photos.length + 1);
+          }
+        }
+      }
+    }
+    // 旧日记和坏位置：都放末尾
+    for (final at in [null, [9, 9], [2, 1], [1]]) {
+      expect(show(DiaryBody.parse('abc', ['p', 'q'], at)), [['abc', '', ''], ['p', 'q']]);
+    }
+    final b = DiaryBody(['一\n二\n', '', '三'], ['p', 'q']);
+    b.up(0);
+    expect(show(b), [['一', '二\n', '三'], ['p', 'q']]);
+    b.insert(0, 1, ['r']);
+    expect(show(b), [['一', '', '二\n', '三'], ['r', 'p', 'q']]);
+    b.up(1);
+    expect(b.photos, ['p', 'r', 'q']);
+    b.down(2);
+    expect((b.texts.last, b.canDown(2), b.canUp(0)), ('', false, true));
+    final d = Diary(id: newId(), date: DateTime(2026), createdAt: 1, updatedAt: 1, title: '', body: 'ab', photos: [newId()], photoAt: [1]);
+    expect((Record.fromJson(d.toJson()) as Diary).photoAt, [1]);
+    expect((Record.fromJson(d.toJson()..remove('photoAt')) as Diary).photoAt, null);
   });
 
   test('带图片的备份：换手机能还原，坏图跳过，损坏和密码错能分清', () async {

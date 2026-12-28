@@ -52,7 +52,8 @@ sealed class Record {
         if (!photos.every(validId)) throw const FormatException('bad photo id');
         return Diary(
             id: id, date: date, createdAt: created, updatedAt: updated,
-            title: j['title'] as String, body: j['body'] as String, photos: photos);
+            title: j['title'] as String, body: j['body'] as String, photos: photos,
+            photoAt: switch (j['photoAt']) { final List l when l.every((x) => x is int) => l.cast<int>().toList(), _ => null });
       case 'ledger':
         return Ledger(
             id: id, date: date, createdAt: created, updatedAt: updated,
@@ -69,7 +70,7 @@ sealed class Record {
 
 class Diary extends Record {
   Diary({required super.id, required super.date, required super.createdAt, required super.updatedAt,
-    required this.title, required this.body, this.photos = const []});
+    required this.title, required this.body, this.photos = const [], this.photoAt});
 
   static const maxPhotos = 9;
 
@@ -78,6 +79,9 @@ class Diary extends Record {
 
   /// 图片编号，图片本身单独加密存放，见 store.dart。
   final List<String> photos;
+
+  /// 每张图在正文里的位置，见 diary_body.dart。
+  final List<int>? photoAt;
 
   bool get isEmpty => title.trim().isEmpty && body.trim().isEmpty && photos.isEmpty;
 
@@ -96,7 +100,7 @@ class Diary extends Record {
   @override
   Map<String, dynamic> toJson() => {
         'kind': 'diary', 'id': id, 'date': dayKey(date), 'createdAt': createdAt, 'updatedAt': updatedAt,
-        'title': title, 'body': body, if (photos.isNotEmpty) 'photos': photos,
+        'title': title, 'body': body, if (photos.isNotEmpty) ...{'photos': photos, 'photoAt': ?photoAt},
       };
 }
 
