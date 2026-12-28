@@ -139,8 +139,8 @@ class SettingsPage extends StatelessWidget {
               alignment: Alignment.centerLeft,
               child: TextButton(
                   style: TextButton.styleFrom(padding: EdgeInsets.zero, foregroundColor: muted),
-                  onPressed: () => showLicensePage(context: context, applicationName: '100diary 100日记', applicationVersion: '1.0.1'),
-                  child: const Text('100diary 100日记 1.0.1，开源许可', style: TextStyle(fontSize: 13))),
+                  onPressed: () => showLicensePage(context: context, applicationName: 'UpLate 熬夜日记', applicationVersion: '1.0.2'),
+                  child: const Text('UpLate 熬夜日记 1.0.2，开源许可', style: TextStyle(fontSize: 13))),
             ),
           ]),
         );
@@ -243,7 +243,7 @@ class _ExportSheetState extends State<_ExportSheet> {
   String? _errorA, _errorB;
   bool _busy = false, _delivered = false;
   Uint8List? _file;
-  final _name = '100日记备份-${dayKey(DateTime.now())}.diary';
+  final _name = '熬夜日记备份-${dayKey(DateTime.now())}.diary';
 
   @override
   void dispose() {
@@ -300,7 +300,7 @@ class _ExportSheetState extends State<_ExportSheet> {
       return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         SheetTitle(_delivered ? '备份已导出' : '备份做好了'),
         const SizedBox(height: 8),
-        Text(_delivered ? '在新手机上装好100日记，打开设置，点「导入备份」，选这个文件。\n$_name' : '选一个地方存放。文件已加密，没有备份密码打不开。\n$_name', style: text),
+        Text(_delivered ? '在新手机上装好熬夜日记，打开设置，点「导入备份」，选这个文件。\n$_name' : '选一个地方存放。文件已加密，没有备份密码打不开。\n$_name', style: text),
         if (_errorB != null) Text(_errorB!, style: const TextStyle(color: danger, fontSize: 13)),
         const SizedBox(height: 22),
         if (_delivered)
@@ -377,9 +377,9 @@ class _ImportSheetState extends State<ImportSheet> {
     } on BackupException catch (e) {
       _error = switch (e.error) {
         BackupError.wrongPassword => '密码不对，请输入导出时设的备份密码。',
-        BackupError.notBackup => '这不是100日记的备份文件，请重新选择。',
+        BackupError.notBackup => '这不是熬夜日记的备份文件，请重新选择。',
         BackupError.damaged => '文件不完整，请从旧手机重新导出一份。',
-        BackupError.newerVersion => '这个备份来自更新的版本，请先更新100日记。',
+        BackupError.newerVersion => '这个备份来自更新的版本，请先更新熬夜日记。',
       };
     } catch (_) {
       _error = '没有全部导入，请检查手机空间后再试一次。';

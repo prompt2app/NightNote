@@ -127,7 +127,7 @@ class _DiaryAppState extends State<DiaryApp> with WidgetsBindingObserver {
     if (!_s.biometric || _authing) return;
     _authing = true;
     try {
-      final ok = await _auth.authenticate(localizedReason: '解锁100日记', biometricOnly: true);
+      final ok = await _auth.authenticate(localizedReason: '解锁熬夜日记', biometricOnly: true);
       if (ok && mounted) setState(() => _locked = false);
     } catch (_) {
       // 取消或不可用时，用数字密码。
@@ -156,7 +156,7 @@ class _DiaryAppState extends State<DiaryApp> with WidgetsBindingObserver {
       settings: _s,
       external: _withExternal,
       child: MaterialApp(
-        title: '100日记',
+        title: '熬夜日记',
         debugShowCheckedModeBanner: false,
         theme: themeFor(scheme),
         locale: const Locale('zh', 'CN'),
@@ -176,7 +176,7 @@ class _DiaryAppState extends State<DiaryApp> with WidgetsBindingObserver {
             Positioned.fill(
               child: PinPad(
                 scheme: scheme,
-                title: '100日记',
+                title: '熬夜日记',
                 hint: '输入密码，翻开日记',
                 onBiometric: _s.biometric ? _biometric : null,
                 onDone: (pin) async {

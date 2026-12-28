@@ -1,7 +1,7 @@
 name: diary100
-description: "100diary 100日记：只存在本机的加密日记和人情账本"
+description: "UpLate 熬夜日记：只存在本机的加密日记和人情账本"
 publish_to: 'none'
-version: 1.0.1+2
+version: 1.0.2+3
 
 environment:
   sdk: ^3.14.0
