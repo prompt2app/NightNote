@@ -133,6 +133,15 @@ void main() {
     expect(s.fontSize, 18);
   });
 
+  test('默认退出应用才锁定，自己选过的时间保留', () async {
+    final v = MemVault(), s = Settings(v);
+    await s.load();
+    expect(s.lockAfter, Settings.lockOnExit);
+    v.m['lock_after'] = '0';
+    await s.load();
+    expect(s.lockAfter, 0);
+  });
+
   test('版本文件：只认自家网站，没有校验值就不用补丁', () {
     Release parse(Map<String, dynamic> extra) => Release.parse({
           'version': '1.0.10',

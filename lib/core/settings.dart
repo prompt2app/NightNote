@@ -19,7 +19,10 @@ class Settings extends ChangeNotifier {
   String theme = 'night';
   bool hasPin = false;
   bool biometric = false;
-  int lockAfter = 0; // 秒
+
+  /// 离开多少秒后锁定；[lockOnExit] 是只在完全退出、重新打开时才要密码。
+  static const lockOnExit = -1;
+  int lockAfter = lockOnExit;
 
   /// 日记正文的字号，标题按比例放大。
   static const fontSizes = [15, 18, 21, 25, 30];
@@ -48,7 +51,7 @@ class Settings extends ChangeNotifier {
     _pin = await vault.read('pin');
     hasPin = _pin != null;
     biometric = await vault.read('biometric') == '1';
-    lockAfter = int.tryParse(await vault.read('lock_after') ?? '') ?? 0;
+    lockAfter = int.tryParse(await vault.read('lock_after') ?? '') ?? lockOnExit;
     _fails = int.tryParse(await vault.read('pin_fails') ?? '') ?? 0;
     _waitUntil = int.tryParse(await vault.read('pin_wait') ?? '') ?? 0;
   }

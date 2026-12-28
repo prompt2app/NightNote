@@ -105,9 +105,9 @@ class _DiaryAppState extends State<DiaryApp> with WidgetsBindingObserver {
       setState(() => _covered = false);
       if (left != null && !_locked) {
         // 正在选文件或分享时放宽到 3 分钟，免得选完文件又要解锁。
-        final limit = _external > 0 ? 180 : _s.lockAfter;
+        final limit = _external > 0 && _s.lockAfter < 180 ? 180 : _s.lockAfter;
         final gone = DateTime.now().difference(left).inSeconds;
-        if (gone < 0 || gone >= limit) _lock();
+        if (_s.lockAfter != Settings.lockOnExit && (gone < 0 || gone >= limit)) _lock();
       }
       if (_locked) _biometric();
     } else {

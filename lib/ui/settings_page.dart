@@ -9,6 +9,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../core/crypto.dart';
 import '../core/models.dart';
+import '../core/settings.dart';
 import '../core/update.dart';
 import '../core/version.dart';
 import 'common.dart';
@@ -16,7 +17,7 @@ import 'lock.dart';
 import 'theme.dart';
 import 'update_sheet.dart';
 
-const _delays = {0: '立即', 60: '1 分钟后', 300: '5 分钟后', 1800: '30 分钟后'};
+const _delays = {Settings.lockOnExit: '退出应用后', 0: '离开后立即', 60: '离开 1 分钟后', 300: '离开 5 分钟后', 1800: '离开 30 分钟后'};
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
@@ -90,8 +91,8 @@ class SettingsPage extends StatelessWidget {
             row('打开时需要密码', toggle(s.hasPin, setLock), () => setLock(!s.hasPin)),
             if (s.hasPin) ...[
               row('用指纹或面容解锁', toggle(s.biometric, setBio), () => setBio(!s.biometric)),
-              row('离开后锁定', value(_delays[s.lockAfter] ?? '立即'), () async {
-                final v = await pick(context, '离开多久后锁定', _delays, s.lockAfter);
+              row('什么时候锁定', value(_delays[s.lockAfter] ?? ''), () async {
+                final v = await pick(context, '什么时候锁定', _delays, s.lockAfter);
                 if (v != null) await s.setLockAfter(v);
               }),
               row('修改密码', value(''), () async {
