@@ -53,6 +53,7 @@ class DiaryApp extends StatefulWidget {
 }
 
 class _DiaryAppState extends State<DiaryApp> with WidgetsBindingObserver {
+  static const _screen = MethodChannel('nightnote/screen');
   final _auth = LocalAuthentication();
   bool _ready = false, _locked = false, _covered = false, _authing = false;
   Object? _error;
@@ -66,11 +67,16 @@ class _DiaryAppState extends State<DiaryApp> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _s.addListener(_refresh);
+    // 手机锁屏后一定要重新输密码，不管「什么时候锁定」怎么选，也不管是不是正在选图片。
+    _screen.setMethodCallHandler((call) async {
+      if (call.method == 'off' && _ready && _s.hasPin && !_locked) _lock();
+    });
     _load();
   }
 
   @override
   void dispose() {
+    _screen.setMethodCallHandler(null);
     WidgetsBinding.instance.removeObserver(this);
     _s.removeListener(_refresh);
     super.dispose();

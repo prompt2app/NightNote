@@ -103,6 +103,10 @@ class SettingsPage extends StatelessWidget {
               row('修改密码', value(''), () async {
                 if (await _open(context, const SetPinPage(change: true)) && context.mounted) toast(context, '密码已修改');
               }),
+              if (Platform.isAndroid)
+                const Padding(
+                    padding: EdgeInsets.only(top: 10),
+                    child: Text('手机锁屏后，再打开夜记总要输入密码。', style: TextStyle(fontSize: 13, color: muted))),
             ],
             const SizedBox(height: 24),
             ClipRRect(

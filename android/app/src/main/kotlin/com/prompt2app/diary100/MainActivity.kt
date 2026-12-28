@@ -1,6 +1,9 @@
 package com.prompt2app.diary100
 
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -16,6 +19,8 @@ class UpdateFileProvider : FileProvider()
 
 // 指纹解锁需要 FragmentActivity。
 class MainActivity : FlutterFragmentActivity() {
+    private var screenOff: BroadcastReceiver? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // 最近任务里不显示日记画面。
@@ -24,6 +29,11 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // 手机锁屏时通知界面上锁。在后台也能收到，只有系统能发这个广播。
+        val screen = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "nightnote/screen")
+        screenOff = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) = screen.invokeMethod("off", null)
+        }.also { registerReceiver(it, IntentFilter(Intent.ACTION_SCREEN_OFF)) }
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "nightnote/update").setMethodCallHandler { call, result ->
             when (call.method) {
                 "canInstall" ->
@@ -67,6 +77,12 @@ class MainActivity : FlutterFragmentActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        screenOff?.let { unregisterReceiver(it) }
+        screenOff = null
+        super.cleanUpFlutterEngine(flutterEngine)
     }
 
     private fun work(result: MethodChannel.Result, job: () -> Any) = thread {
