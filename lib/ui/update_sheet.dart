@@ -8,13 +8,34 @@ import '../core/version.dart';
 import 'common.dart';
 import 'theme.dart';
 
-Future<void> showUpdate(BuildContext context, Release r) => showSheet<void>(context, _UpdateSheet(r));
+bool _showing = false;
+
+/// 更新窗口同时只弹一个（自动提醒和手动检查可能碰到一起）。
+Future<void> showUpdate(BuildContext context, Release r) async {
+  if (_showing) return;
+  _showing = true;
+  try {
+    await showSheet<void>(context, _UpdateSheet(r));
+  } finally {
+    _showing = false;
+  }
+}
+
+/// 正在手动检查，设置页据此显示「正在检查…」。
+final checkingUpdate = ValueNotifier(false);
 
 /// 设置里手动点「检查更新」。
 Future<void> checkUpdate(BuildContext context) async {
+  if (checkingUpdate.value) return; // 连点只算一次
+  checkingUpdate.value = true;
   final updater = AppScope.of(context).updater;
   try {
-    final r = await updater.check();
+    final Release? r;
+    try {
+      r = await updater.check();
+    } finally {
+      checkingUpdate.value = false;
+    }
     if (!context.mounted) return;
     r == null ? toast(context, '已经是最新版本 $appVersion') : await showUpdate(context, r);
   } catch (_) {
@@ -39,6 +60,7 @@ class _UpdateSheetState extends State<_UpdateSheet> with WidgetsBindingObserver 
   String? _error;
   UpdateTask? _task;
   File? _file;
+  bool _opening = false;
   Completer<void>? _back;
 
   Release get r => widget.release;
@@ -111,6 +133,8 @@ class _UpdateSheetState extends State<_UpdateSheet> with WidgetsBindingObserver 
   }
 
   Future<void> _install() async {
+    if (_opening) return; // 系统安装窗口也只打开一次
+    _opening = true;
     try {
       if (!await Updater.canInstall()) {
         if (mounted) setState(() => _stage = _Stage.permission);
@@ -125,6 +149,8 @@ class _UpdateSheetState extends State<_UpdateSheet> with WidgetsBindingObserver 
           _error = '没能打开安装界面，请重试。';
         });
       }
+    } finally {
+      _opening = false;
     }
   }
 

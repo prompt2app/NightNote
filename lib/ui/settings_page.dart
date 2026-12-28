@@ -139,7 +139,10 @@ class SettingsPage extends StatelessWidget {
             const SizedBox(height: 18),
             if (Updater.supported) ...[
               row('自动检查更新', toggle(s.autoUpdate, s.setAutoUpdate), () => s.setAutoUpdate(!s.autoUpdate)),
-              row('检查更新', value(appVersion), () => checkUpdate(context)),
+              ValueListenableBuilder(
+                  valueListenable: checkingUpdate,
+                  builder: (context, busy, _) =>
+                      row('检查更新', value(busy ? '正在检查…' : appVersion), () => checkUpdate(context))),
               const SizedBox(height: 18),
             ],
             const Text('日记和账目只存在这台手机里，不会上传。App 只在检查和下载更新时联网。卸载前请先导出备份。',
