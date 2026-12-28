@@ -24,6 +24,9 @@ class Settings extends ChangeNotifier {
   /// 日记正文的字号，标题按比例放大。
   static const fontSizes = [15, 18, 21, 25, 30];
   int fontSize = 18;
+
+  /// 每天最多自动检查一次新版本。
+  bool autoUpdate = true;
   String? _pin; // 盐:摘要:位数
 
   static const newPinLength = 4;
@@ -41,6 +44,7 @@ class Settings extends ChangeNotifier {
     theme = await vault.read('theme') ?? 'night';
     final f = int.tryParse(await vault.read('font_size') ?? '');
     fontSize = fontSizes.contains(f) ? f! : 18;
+    autoUpdate = await vault.read('update_auto') != '0';
     _pin = await vault.read('pin');
     hasPin = _pin != null;
     biometric = await vault.read('biometric') == '1';
@@ -53,6 +57,12 @@ class Settings extends ChangeNotifier {
     theme = v;
     notifyListeners();
     await vault.write('theme', v);
+  }
+
+  Future<void> setAutoUpdate(bool v) async {
+    autoUpdate = v;
+    notifyListeners();
+    await vault.write('update_auto', v ? '1' : '0');
   }
 
   Future<void> setFontSize(int v) async {

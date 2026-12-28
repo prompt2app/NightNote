@@ -5,6 +5,8 @@ import 'package:diary100/core/crypto.dart';
 import 'package:diary100/core/models.dart';
 import 'package:diary100/core/settings.dart';
 import 'package:diary100/core/store.dart';
+import 'package:diary100/core/update.dart';
+import 'package:diary100/core/version.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class MemVault implements Vault {
@@ -129,6 +131,22 @@ void main() {
     v.m['font_size'] = '999';
     await s.load();
     expect(s.fontSize, 18);
+  });
+
+  test('版本文件：只认自家网站，没有校验值就不用补丁', () {
+    Release parse(Map<String, dynamic> extra) => Release.parse({
+          'version': '1.0.10',
+          'notes': {'zh': ['a']},
+          'downloads': {'android-arm64': 'https://prompt2app.dev/downloads/N.apk'},
+          'patches': {'android-arm64': {'1.0.6': 'https://prompt2app.dev/downloads/N.p2apatch'}},
+          ...extra,
+        }, Uri.https('prompt2app.cn'), current: '1.0.6');
+    final r = parse({'sha256': {'android-arm64': 'a' * 64}});
+    expect('${r.apk} ${r.patch}', 'https://prompt2app.cn/downloads/N.apk https://prompt2app.cn/downloads/N.p2apatch');
+    expect(parse({}).patch, null);
+    expect(parse({'downloads': {'android-arm64': 'https://evil.example/x.apk'}}).apk, null);
+    expect(compareVersions('1.0.10', '1.0.9') > 0, true);
+    expect(File('pubspec.yaml').readAsStringSync(), contains('version: $appVersion+'));
   });
 
   test('金额', () {

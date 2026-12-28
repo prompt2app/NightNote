@@ -2,14 +2,17 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/settings.dart';
 import '../core/store.dart';
+import '../core/update.dart';
 import 'theme.dart';
 
 /// 全局依赖。lock 用来在打开系统文件选择器时暂时不自动锁定。
 class AppScope extends InheritedWidget {
-  const AppScope({super.key, required this.store, required this.settings, required this.external, required super.child});
+  const AppScope({super.key, required this.store, required this.settings, required this.updater, required this.external, required this.locked, required super.child});
   final Store store;
   final Settings settings;
+  final Updater updater;
   final Future<T> Function<T>(Future<T> Function()) external;
+  final bool Function() locked;
 
   static AppScope of(BuildContext c) => c.getInheritedWidgetOfExactType<AppScope>()!;
   @override

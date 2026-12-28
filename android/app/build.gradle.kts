@@ -49,6 +49,8 @@ android {
 
     buildTypes {
         release {
+            // 只出 64 位手机的包：有的插件会带上别的架构的库，去掉，免得装到 32 位手机上打不开。
+            packaging.jniLibs.excludes += listOf("lib/armeabi-v7a/**", "lib/x86/**", "lib/x86_64/**")
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }

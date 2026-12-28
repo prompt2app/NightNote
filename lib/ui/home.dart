@@ -1,13 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/models.dart';
+import '../core/update.dart';
 import 'common.dart';
 import 'diary_editor.dart';
 import 'ledger.dart';
 import 'search.dart';
 import 'settings_page.dart';
 import 'theme.dart';
+import 'update_sheet.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -15,9 +19,56 @@ class HomePage extends StatefulWidget {
   State<HomePage> createState() => _HomePageState();
 }
 
-class _HomePageState extends State<HomePage> {
+class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   int _tab = 0; // 0 日记 1 记账
   int _view = 0; // 记账里：0 花销 1 人情
+  bool _checking = false;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _timer = Timer(const Duration(seconds: 3), () async {
+      if (mounted) await AppScope.of(context).updater.cleanUp(); // 上次更新留下的安装包
+      _remind();
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && !(_timer?.isActive ?? true)) _remind();
+  }
+
+  /// 有新版本时提醒。只在首页弹出，不打断写日记；锁着的时候也不弹。
+  Future<void> _remind() async {
+    if (_checking || !mounted) return;
+    final app = AppScope.of(context);
+    if (!Updater.supported || !app.settings.autoUpdate) return;
+    if (app.locked()) {
+      // 解锁以后再提醒
+      _timer?.cancel();
+      _timer = Timer(const Duration(seconds: 4), _remind);
+      return;
+    }
+    if (!_canShow(app)) return;
+    _checking = true;
+    try {
+      final r = await app.updater.autoCheck();
+      if (r != null && mounted && _canShow(app)) await showUpdate(context, r);
+    } finally {
+      _checking = false;
+    }
+  }
+
+  bool _canShow(AppScope app) => !app.locked() && (ModalRoute.of(context)?.isCurrent ?? false);
 
   void _go(Widget page) => Navigator.push(context, MaterialPageRoute(builder: (_) => page));
 

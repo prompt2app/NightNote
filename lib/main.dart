@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'core/settings.dart';
 import 'core/store.dart';
+import 'core/update.dart';
 import 'ui/common.dart';
 import 'ui/home.dart';
 import 'ui/lock.dart';
@@ -36,12 +37,13 @@ Future<void> main() async {
   });
   final vault = DeviceVault();
   final dir = Directory('${(await getApplicationSupportDirectory()).path}/records');
-  runApp(DiaryApp(store: Store(dir, vault), settings: Settings(vault)));
+  runApp(DiaryApp(store: Store(dir, vault), settings: Settings(vault), updater: Updater(vault, await getTemporaryDirectory())));
 }
 
 class DiaryApp extends StatefulWidget {
-  const DiaryApp({super.key, required this.store, required this.settings});
+  const DiaryApp({super.key, required this.store, required this.settings, required this.updater});
   final Store store;
+  final Updater updater;
   final Settings settings;
   @override
   State<DiaryApp> createState() => _DiaryAppState();
@@ -154,7 +156,9 @@ class _DiaryAppState extends State<DiaryApp> with WidgetsBindingObserver {
     return AppScope(
       store: widget.store,
       settings: _s,
+      updater: widget.updater,
       external: _withExternal,
+      locked: () => _locked,
       child: MaterialApp(
         title: '夜记',
         debugShowCheckedModeBanner: false,

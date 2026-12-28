@@ -9,9 +9,12 @@ import 'package:share_plus/share_plus.dart';
 
 import '../core/crypto.dart';
 import '../core/models.dart';
+import '../core/update.dart';
+import '../core/version.dart';
 import 'common.dart';
 import 'lock.dart';
 import 'theme.dart';
+import 'update_sheet.dart';
 
 const _delays = {0: '立即', 60: '1 分钟后', 300: '5 分钟后', 1800: '30 分钟后'};
 
@@ -133,14 +136,19 @@ class SettingsPage extends StatelessWidget {
               ]),
             ),
             const SizedBox(height: 18),
-            const Text('内容只存在这台手机里，不会上传。卸载 App 前请先导出备份。',
+            if (Updater.supported) ...[
+              row('自动检查更新', toggle(s.autoUpdate, s.setAutoUpdate), () => s.setAutoUpdate(!s.autoUpdate)),
+              row('检查更新', value(appVersion), () => checkUpdate(context)),
+              const SizedBox(height: 18),
+            ],
+            const Text('日记和账目只存在这台手机里，不会上传。App 只在检查和下载更新时联网。卸载前请先导出备份。',
                 style: TextStyle(fontSize: 13, height: 1.7, color: muted)),
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton(
                   style: TextButton.styleFrom(padding: EdgeInsets.zero, foregroundColor: muted),
-                  onPressed: () => showLicensePage(context: context, applicationName: 'NightNote 夜记', applicationVersion: '1.0.5'),
-                  child: const Text('NightNote 夜记 1.0.5，开源许可', style: TextStyle(fontSize: 13))),
+                  onPressed: () => showLicensePage(context: context, applicationName: 'NightNote 夜记', applicationVersion: appVersion),
+                  child: const Text('NightNote 夜记 $appVersion，开源许可', style: TextStyle(fontSize: 13))),
             ),
           ]),
         );
@@ -159,42 +167,39 @@ class _ThemeSheet extends StatelessWidget {
       builder: (context, _) => Column(children: [
         const SheetTitle('主题'),
         const SizedBox(height: 18),
-        for (var i = 0; i < schemes.length; i += 2)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 14),
-            child: Row(children: [
-              for (final t in schemes.sublist(i, i + 2)) ...[
-                if (t != schemes[i]) const SizedBox(width: 14),
-                Expanded(
-                  child: Semantics(
-                    button: true,
-                    selected: t.id == s.theme,
-                    child: GestureDetector(
-                      onTap: () => s.setTheme(t.id),
-                      child: Column(children: [
-                        Container(
-                          height: 142,
-                          padding: const EdgeInsets.all(4),
-                          decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(22),
-                              border: Border.all(width: 2, color: t.id == s.theme ? t.accent : Colors.transparent)),
-                          child: ClipRRect(
-                              borderRadius: BorderRadius.circular(16),
-                              child: Scenery(t, ridge: 88, moon: const Alignment(.45, -.45), moonSize: 8)),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(t.name,
-                            style: TextStyle(
-                                fontSize: 14,
-                                color: t.id == s.theme ? t.accent : ink,
-                                fontWeight: t.id == s.theme ? FontWeight.w600 : FontWeight.w400)),
-                      ]),
-                    ),
+        LayoutBuilder(
+          builder: (context, box) => Wrap(spacing: 12, runSpacing: 16, children: [
+            for (final t in schemes)
+              Semantics(
+                button: true,
+                selected: t.id == s.theme,
+                child: GestureDetector(
+                  onTap: () => s.setTheme(t.id),
+                  child: SizedBox(
+                    width: ((box.maxWidth - 24) / 3).floorToDouble(),
+                    child: Column(children: [
+                      Container(
+                        height: 150,
+                        padding: const EdgeInsets.all(4),
+                        decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(width: 2, color: t.id == s.theme ? t.accent : Colors.transparent)),
+                        child: ClipRRect(
+                            borderRadius: BorderRadius.circular(14),
+                            child: Scenery(t, ridge: 92, moon: const Alignment(.3, -.5), moonSize: 7)),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(t.name,
+                          style: TextStyle(
+                              fontSize: 14,
+                              color: t.id == s.theme ? t.accent : ink,
+                              fontWeight: t.id == s.theme ? FontWeight.w600 : FontWeight.w400)),
+                    ]),
                   ),
                 ),
-              ]
-            ]),
-          ),
+              ),
+          ]),
+        ),
       ]),
     );
   }
