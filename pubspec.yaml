@@ -1,7 +1,7 @@
 name: diary100
-description: "100diary 百日记：只存在本机的加密日记和人情账本"
+description: "100diary 100日记：只存在本机的加密日记和人情账本"
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.0.1+2
 
 environment:
   sdk: ^3.14.0
@@ -39,5 +39,6 @@ flutter_launcher_icons:
   ios: true
   remove_alpha_ios: true
   image_path: assets/icon/icon.png
-  adaptive_icon_background: assets/icon/icon.png
-  adaptive_icon_foreground: assets/icon/empty.png
+  adaptive_icon_background: assets/icon/bg.png
+  adaptive_icon_foreground: assets/icon/fg.png
+  adaptive_icon_foreground_inset: 0
