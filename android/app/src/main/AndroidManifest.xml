@@ -2,7 +2,7 @@
     <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
     <!-- 日记不进系统云备份：解密钥匙不能跟着走，换手机用 App 里的导出。 -->
     <application
-        android:label="熬夜日记"
+        android:label="夜记"
         android:allowBackup="false"
         android:fullBackupContent="false"
         android:dataExtractionRules="@xml/no_backup"

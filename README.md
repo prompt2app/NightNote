@@ -1,4 +1,4 @@
-# UpLate 熬夜日记
+# NightNote 夜记
 
 只存在本机的加密日记和人情账本（Flutter，安卓 + iOS）。
 
